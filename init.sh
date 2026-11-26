@@ -11,6 +11,7 @@ echo "[1/3] Noms"
 [[ "$TEAM" =~ ^[a-z0-9]+$ ]] || { echo "usage: ./init.sh <équipe> [app] ; équipe : minuscules et chiffres, celle donnée par l'admin" >&2; exit 2; }
 [[ "$APP" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || { echo "app « $APP » : minuscules, chiffres et tirets, ni au début ni à la fin" >&2; exit 2; }
 [ $(( ${#TEAM} + ${#APP} + 1 )) -le 63 ] || { echo "namespace $TEAM-$APP trop long (63 caractères au plus)" >&2; exit 2; }
+[ $(( ${#APP} + 4 )) -le 63 ] || { echo "hôte $APP-dev.alson-lab.fr trop long (app : 59 caractères au plus)" >&2; exit 2; }
 
 echo "[2/3] Remplacements"
 if ! grep -rqw monequipe deploy .github 2>/dev/null; then

@@ -7,8 +7,9 @@ permissions:
 jobs:
   homelab:
     # Épinglé par SHA ; version-kit = le même SHA (un workflow réutilisable ne connaît pas sa propre version).
-    # Dependabot (.github/dependabot.yml) propose la mise à jour à chaque version du kit : changez les deux lignes.
-    uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@9ec56511b014ffb20dec1a712459c5aceb6cb245 # v1.1.0
+    # PR DEPENDABOT : elle ne change que uses: ; recopiez le même SHA dans version-kit, sinon la CI échoue
+    # (« Mettez version-kit au même SHA que uses: »).
+    uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@7e809b65fae9a25bcead14fc1b3f699a97228fbf # v1.2.0
     with:
       team: monequipe
-      version-kit: 9ec56511b014ffb20dec1a712459c5aceb6cb245 # v1.1.0
+      version-kit: 7e809b65fae9a25bcead14fc1b3f699a97228fbf # v1.2.0

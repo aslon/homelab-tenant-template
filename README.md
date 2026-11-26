@@ -29,11 +29,14 @@ Pour remplacer l'exemple par **votre** app, son image doit :
 
 ## 1. Créer votre dépôt
 
-1. En haut de cette page : **Use this template → Create a new repository**, nommé `<équipe>-deploy`, public ou privé.
+1. En haut de cette page : **Use this template → Create a new repository**, nommé `<équipe>-deploy`.
+   **Public**, ou **privé seulement sur un compte ou une organisation dont le plan applique les règles de branche**
+   (GitHub Pro, Team ou Enterprise) : sur GitHub Free, un dépôt privé accepte les règles mais ne les fait pas
+   respecter, et rien n'empêcherait une fusion sans revue de partir en production.
 2. Dans le nouveau dépôt : **Settings → Deploy keys → Add deploy key**, une fois par clé reçue, **sans** cocher « Allow
    write access ». Le homelab lit votre dépôt, il n'y écrit jamais.
-3. **Settings → Rules → Rulesets** (ou Branches) sur `main` : PR obligatoire, et le check `homelab / verifier` requis
-   avant fusion.
+3. **Settings → Rules → Rulesets** sur `main` : PR obligatoire (avec revue si vous êtes plusieurs), pas de
+   suppression ni de force-push. Le check de la CI s'ajoute à l'étape 3, une fois qu'il a tourné une première fois.
 
 ## 2. Personnaliser
 
@@ -58,8 +61,12 @@ git add -A && git commit -m "Personnalisation du modèle"
 git push -u origin premiere-livraison
 ```
 
-Ouvrez une PR vers `main`. En une minute environ, le check **homelab** dit `OK <app>/dev` et `OK <app>/prod`, ou
-`REFUS … : <message du cluster>`. Fusionnez : dans les minutes qui suivent, `https://<app>-dev.alson-lab.fr` affiche
+Ouvrez une PR vers `main`. En une minute environ, le check **homelab / verifier** dit `OK <app>/dev` et
+`OK <app>/prod`, ou `REFUS … : <message du cluster>`.
+
+Le check a maintenant tourné une fois : rendez-le obligatoire. **Settings → Rules → Rulesets**, règle de `main` :
+« Require status checks to pass », ajoutez `homelab / verifier` (le nom exact affiché sous la PR). Ensuite seulement,
+fusionnez : dans les minutes qui suivent, `https://<app>-dev.alson-lab.fr` affiche
 la page, et Argo CD dev montre `<équipe>-<app>` **Synced** et **Healthy**.
 
 La toute première livraison attend que l'admin ait déclaré votre équipe : il vous prévient.
