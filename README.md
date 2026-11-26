@@ -7,6 +7,9 @@ sans autre geste. Votre code applicatif vit ailleurs ; ici, seulement le déploi
 En 15 minutes : votre page en ligne sur `https://<app>-dev.alson-lab.fr`, chaque PR vérifiée contre les règles réelles
 des clusters.
 
+**Lisez d'abord la [vue d'ensemble](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/vue-ensemble.md)**
+(5 minutes) : à quoi sert le homelab, dev et prod, la sécurité, vos données, et les prérequis.
+
 ## Avant de commencer
 
 L'admin du homelab vous a remis :
@@ -16,6 +19,13 @@ L'admin du homelab vous a remis :
 - l'accès à `https://argocd-dev.alson-lab.fr` (connexion « Authentik » avec votre compte GitHub).
 
 Sur votre poste : `git`, `bash`, `perl` (présents sur macOS et Linux), et `kubectl` pour vérifier un rendu.
+
+Pour remplacer l'exemple par **votre** app, son image doit :
+
+- tourner **sans root** et écouter sur un **port supérieur à 1024** (les images « unprivileged » le font déjà) ;
+- être construite pour `linux/amd64` et publiée sur `ghcr.io`, `docker.io`, `quay.io`, `registry.k8s.io` ou
+  `rg.fr-par.scw.cloud` ;
+- être désignée par son **digest** (`sha256:…`), que votre CI affiche à la poussée.
 
 ## 1. Créer votre dépôt
 
@@ -68,15 +78,18 @@ part en production sans autre geste.
 | La même version en prod | PR qui recopie **les mêmes** `newTag` et `digest` dans `prod/` |
 | Revenir en arrière | `git revert` de la PR, fusion |
 | Changer la structure (port, variable) | D'abord un patch dans `dev/`, puis dans `base/` une fois validé : `base/` part dans les deux clusters |
-| Comprendre un refus | Le message du check ou d'Argo CD, puis la table des règles du guide |
+| Comprendre un refus | Le message du check ou d'Argo CD, puis la [table des règles](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#les-règles) |
 
 L'image s'écrit toujours avec son **digest** (`nom:tag@sha256:…`) : sans lui, le cluster la refuse. Votre CI de
 build peut écrire `newTag` et `digest` à votre place.
 
 ## Pour aller plus loin
 
-Le **guide des équipes** du homelab (remis par l'admin) détaille les règles, les secrets (SealedSecret), `kubectl` en
-lecture sur dev, le dépannage et ce que le homelab ne garantit pas.
+- **[Usage courant](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md)** : comment ça marche,
+  livrer une version, la CI, passer en prod, vos accès, `kubectl` en lecture sur dev, secrets (SealedSecret).
+- **[Référence](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md)** : règles et messages de
+  refus, quotas, réseau, dépannage, et ce que le homelab ne garantit pas (à lire avant d'y mettre quoi que ce soit
+  d'important).
 
 Le check `homelab` vient de [aslon/homelab-tenant-kit](https://github.com/aslon/homelab-tenant-kit), épinglé par SHA ;
 Dependabot propose chaque nouvelle version. **Vert ne veut pas dire admis** : la CI ne voit ni la compatibilité gVisor
