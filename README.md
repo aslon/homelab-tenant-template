@@ -25,7 +25,9 @@ Pour remplacer l'exemple par **votre** app, son image doit :
 - tourner **sans root** et écouter sur un **port supérieur à 1024** (les images « unprivileged » le font déjà) ;
 - être construite pour `linux/amd64` et publiée sur `ghcr.io`, `docker.io`, `quay.io`, `registry.k8s.io` ou
   `rg.fr-par.scw.cloud` ;
-- être désignée par son **digest** (`sha256:…`), que votre CI affiche à la poussée.
+- être désignée par son **digest** (`sha256:…`), que votre CI affiche à la poussée ;
+- être **publique** pour ce premier essai : elle contient votre code (en clair pour Python ou Node) ; une image
+  privée demande un jeton scellé (guide d'usage du kit, « Image publique ou privée »).
 
 ## 1. Créer votre dépôt
 
