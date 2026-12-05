@@ -1,6 +1,7 @@
-# Promouvoir en prod : bouton Actions → promouvoir → Run workflow. Ouvre une PR qui recopie dans deploy/hello/prod
+# Promouvoir en prod à la main (livrer.yml le propose déjà après chaque livraison réussie en dev) : bouton
+# Actions → promouvoir → Run workflow. Ouvre une PR qui recopie dans deploy/hello/prod
 # exactement l'image de deploy/hello/dev sur main (même tag, même digest : jamais d'image reconstruite pour la prod).
-# Fusionner cette PR = déployer en prod. Identifiant : comme construire.yml (GitHub App, sinon GITHUB_TOKEN sans CI).
+# Fusionner cette PR = déployer en prod. Identifiant : comme livrer.yml (GitHub App, sinon GITHUB_TOKEN sans CI).
 name: promouvoir
 on:
   workflow_dispatch:
@@ -38,16 +39,4 @@ jobs:
         run: |
           [ "$AVEC_APP" = true ] || echo "::warning title=Sans GitHub App::PR ouverte par GITHUB_TOKEN : GitHub n'y lance pas la CI du homelab. Fermez puis rouvrez la PR pour la lancer."
           .github/scripts/image.sh copier "deploy/$APP/dev/kustomization.yaml" "deploy/$APP/prod/kustomization.yaml"
-          if git diff --quiet; then echo "La prod a déjà l'image de dev : rien à promouvoir." >>"$GITHUB_STEP_SUMMARY"; exit 0; fi
-          read -r nom tag digest < <(.github/scripts/image.sh lire "deploy/$APP/prod/kustomization.yaml")
-          branche="livraison/$APP-prod-$tag"
-          git config user.name "livraison-homelab[bot]"
-          git config user.email "livraison-homelab@users.noreply.github.com"
-          git switch -c "$branche"
-          git commit -qm "prod: $APP $tag" -- "deploy/$APP/prod/kustomization.yaml" # ce seul fichier
-          git push -q "https://x-access-token:${GH_TOKEN}@github.com/$DEPOT.git" "HEAD:refs/heads/$branche"
-          url="$(gh pr create --head "$branche" --base main --title "prod: $APP $tag" --body "Même image qu'en dev : \`$nom:$tag@$digest\`.
-
-          Fusionner déploie en prod (3 minutes environ).")"
-          echo "PR : $url"
-          .github/scripts/remplacees.sh "livraison/$APP-prod-" "$branche" "$url"
+          .github/scripts/pr.sh "$APP" prod "Promotion à la main de l'image de dev. Fusionner = déployer en prod (3 minutes environ), puis le workflow fumee vérifie la prod." >/dev/null

@@ -3,6 +3,8 @@
 # Échec = la version livrée ne tourne pas : voir Argo CD. /health de dev n'est joignable que si l'admin a déclaré
 # smoke: true pour l'app ; sinon le test de dev est sauté, sans échec. Lancement à la main : Actions → fumee → Run
 # workflow (tous les environnements). Désactiver : variable de dépôt HOMELAB_FUMEE = off.
+# Chaque vérification est un déploiement de l'environnement GitHub dev ou prod : page d'accueil du dépôt →
+# Deployments, la version active et l'historique de chaque environnement, avec le lien de l'app.
 name: fumee
 on:
   push:
@@ -12,17 +14,47 @@ on:
 permissions:
   contents: read
 jobs:
-  fumee:
+  cibles:
     if: github.repository != 'aslon/homelab-tenant-template' && vars.HOMELAB_FUMEE != 'off'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      liste: ${{ steps.cibles.outputs.liste }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # commit d'avant la fusion, pour savoir quels environnements ont changé
           persist-credentials: false
-      - name: /health de chaque environnement déployé
+      - name: Environnements touchés
+        id: cibles
         env:
           AVANT: ${{ github.event_name == 'push' && github.event.before || '' }}
+          MESSAGE: ${{ github.event_name == 'push' && github.event.head_commit.message || '' }}
         run: |
-          if [ -n "$AVANT" ]; then .github/scripts/fumee.sh "$AVANT" "$GITHUB_SHA"; else .github/scripts/fumee.sh tout; fi
+          if [ -n "$AVANT" ]; then l="$(.github/scripts/fumee.sh "$AVANT" "$GITHUB_SHA" --lister)"; else l="$(.github/scripts/fumee.sh tout --lister)"; fi
+          # PR « dev: » fusionnée par livrer : il vérifie déjà dev dans son pipeline (et y enregistre le déploiement).
+          case "$MESSAGE" in "dev: "*) l="$(grep -v ' dev$' <<<"$l" || true)" ;; esac
+          echo "liste=$(jq -cRn '[inputs | select(. != "") | split(" ") | {app: .[0], env: .[1]}]' <<<"$l")" >>"$GITHUB_OUTPUT"
+
+  fumee:
+    needs: cibles
+    if: needs.cibles.outputs.liste != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cible: ${{ fromJSON(needs.cibles.outputs.liste) }}
+    name: fumee ${{ matrix.cible.app }}/${{ matrix.cible.env }}
+    environment:
+      name: ${{ matrix.cible.env }}
+      url: ${{ matrix.cible.env == 'dev' && format('https://{0}-dev.alson-lab.fr', matrix.cible.app) || format('https://{0}.alson-lab.fr', matrix.cible.app) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: /health répond la version livrée
+        env:
+          APP_CIBLE: ${{ matrix.cible.app }}
+          ENV_CIBLE: ${{ matrix.cible.env }}
+        run: .github/scripts/fumee.sh app "$APP_CIBLE" "$ENV_CIBLE"

@@ -1,0 +1,171 @@
+# Livrer : à chaque changement de app/ sur main, un seul pipeline, visible dans Actions → livrer :
+#   build (tests, image linux/amd64 sur ghcr.io)
+#   → dev (PR « dev: » ouverte puis fusionnée dès que homelab / verifier est vert : déploiement continu en dev)
+#   → fumée dev (/health répond « ok <tag> » ; déploiement de l'environnement GitHub dev, voir Deployments)
+#   → prod (PR « prod: » ouverte, même image : la valider = la relire et la fusionner ; le workflow fumee vérifie
+#     ensuite la prod).
+# Rien n'est proposé pour la prod si un check, le déploiement ou la fumée de dev échoue. promouvoir.yml reste pour
+# promouvoir à la main ce qui est en dev.
+# Simplification pour la prise en main : en cible, le code et le build vivent dans un dépôt de code à part (README).
+# Identifiant : la GitHub App de l'équipe (variable HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY). Sans App,
+# GITHUB_TOKEN ouvre la PR dev mais GitHub n'y lance aucune CI : le pipeline s'arrête là (fermez et rouvrez la PR,
+# fusionnez-la, puis Actions → promouvoir).
+name: livrer
+on:
+  push:
+    branches: [main]
+    paths: ["app/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: livrer
+  cancel-in-progress: false # une livraison à la fois, dans l'ordre des fusions
+env:
+  APP: hello
+jobs:
+  build:
+    if: github.repository != 'aslon/homelab-tenant-template' # pas dans le modèle lui-même
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # ghcr.io
+    outputs:
+      nom: ${{ steps.image.outputs.nom }}
+      tag: ${{ steps.image.outputs.tag }}
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests de l'app
+        working-directory: app
+        env:
+          PYTHONDONTWRITEBYTECODE: "1" # pas de __pycache__ dans la copie de travail
+        run: python3 -m unittest -v
+      - name: Image (construction et poussée)
+        id: image
+        env:
+          GH_ACTOR: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPOT: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          nom="ghcr.io/${OWNER,,}/$APP"
+          tag="sha-${GITHUB_SHA::12}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          # Image de ce commit déjà poussée (run relancé) : on la reprend telle quelle, jamais reconstruite (un
+          # nouveau build donnerait un autre digest sous le même tag).
+          if digest="$(docker buildx imagetools inspect "$nom:$tag" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest)" &&
+            [[ "$digest" =~ ^sha256: ]]; then
+            echo "::notice title=Image déjà construite::$nom:$tag existe ($digest) : reprise sans reconstruire."
+          else
+            docker build --platform linux/amd64 --build-arg "APP_VERSION=$tag" \
+              --label "org.opencontainers.image.source=https://github.com/$DEPOT" -t "$nom:$tag" app
+            docker push "$nom:$tag"
+            digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$nom:$tag" | sed 's/.*@//')"
+          fi
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest introuvable : $digest"; exit 1; }
+          echo "nom=$nom" >>"$GITHUB_OUTPUT"; echo "tag=$tag" >>"$GITHUB_OUTPUT"; echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          echo "Image : \`$nom:$tag@$digest\`" >>"$GITHUB_STEP_SUMMARY"
+      - name: Visibilité de l'image (avertissement seul)
+        env:
+          NOM: ${{ steps.image.outputs.nom }}
+          TAG: ${{ steps.image.outputs.tag }}
+        run: .github/scripts/visibilite.sh "$NOM" "$TAG" "deploy/$APP"
+
+  dev:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # branche de la PR (sans App)
+      pull-requests: write # PR (sans App)
+      checks: read # suivi des checks de la PR
+      statuses: read
+    outputs:
+      avec_app: ${{ steps.app.outputs.token != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # l'état courant de deploy/, pas celui du commit qui a lancé le build
+          persist-credentials: false
+      - name: Jeton de la GitHub App
+        id: app
+        if: vars.HOMELAB_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HOMELAB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMELAB_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: PR vers dev
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+          DEPOT: ${{ github.repository }}
+          NOM: ${{ needs.build.outputs.nom }}
+          TAG: ${{ needs.build.outputs.tag }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          .github/scripts/image.sh fixer "deploy/$APP/dev/kustomization.yaml" "$NOM" "$TAG" "$DIGEST"
+          .github/scripts/pr.sh "$APP" dev "Construite depuis ${GITHUB_SHA::12} par le workflow livrer, qui la fusionne dès que les checks sont verts."
+      - name: Sans GitHub App, arrêt ici
+        if: steps.app.outputs.token == ''
+        run: |
+          echo "::warning title=Sans GitHub App::PR ouverte par GITHUB_TOKEN, sans CI : fermez puis rouvrez-la, fusionnez-la, puis Actions → promouvoir. Ou créez la GitHub App (README)."
+      - name: Fusion dès que les checks sont verts (déploiement en dev)
+        if: steps.app.outputs.token != '' && steps.pr.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN_LECTURE: ${{ secrets.GITHUB_TOKEN }}
+          URL: ${{ steps.pr.outputs.url }}
+        run: .github/scripts/fusionner.sh "$URL"
+
+  fumee-dev:
+    needs: dev
+    if: needs.dev.outputs.avec_app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: # déploiement enregistré : page d'accueil du dépôt → Deployments → dev
+      name: dev
+      url: https://${{ env.APP }}-dev.alson-lab.fr
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # avec la PR dev fusionnée : le tag attendu
+          persist-credentials: false
+      - name: /health de dev répond la version livrée
+        run: .github/scripts/fumee.sh app "$APP" dev
+
+  prod:
+    needs: [build, fumee-dev]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Jeton de la GitHub App
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.HOMELAB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMELAB_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: PR vers prod (validation humaine)
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DEPOT: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          .github/scripts/image.sh copier "deploy/$APP/dev/kustomization.yaml" "deploy/$APP/prod/kustomization.yaml"
+          url="$(.github/scripts/pr.sh "$APP" prod "Même image qu'en dev, où elle est déployée et a passé le test de fumée (voir le run livrer).
+
+          **Valider la prod = relire et fusionner cette PR** (déploiement en 3 minutes environ, puis le workflow fumee vérifie la prod).")"
+          [ -z "$url" ] || echo "Validation de la prod : $url" >>"$GITHUB_STEP_SUMMARY"

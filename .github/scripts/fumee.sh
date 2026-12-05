@@ -7,7 +7,7 @@
 #   - redirection vers Access : chemin non ouvert (smoke: true absent de votre déclaration, ou app protégée en prod),
 #     test sauté sans échec, avec une notice ;
 #   - autre réponse jusqu'au délai (ancienne version, 404, 502) : échec, avec la dernière réponse.
-# Usage : fumee.sh <commit avant> <commit après> | fumee.sh tout
+# Usage : fumee.sh <commit avant> <commit après> | fumee.sh tout | fumee.sh app <app> <env> (livrer.yml)
 # FUMEE_URL (tests) : modèle d'URL où %a = app, %e = env ; FUMEE_PAS : secondes entre deux essais (15).
 set -uo pipefail
 DELAI="${FUMEE_DELAI:-360}" PAS="${FUMEE_PAS:-15}"
@@ -24,7 +24,9 @@ url() { # url <app> <env>
 tag() { sed -nE 's/^ +newTag: *([^ #]+).*/\1/p' "deploy/$1/$2/kustomization.yaml" 2>/dev/null | head -1; }
 
 # Couples « app env » à vérifier.
-if [ "${1:-}" = tout ]; then
+if [ "${1:-}" = app ]; then
+  cibles="$2 $3"
+elif [ "${1:-}" = tout ]; then
   cibles="$(for d in deploy/*/; do a="$(basename "$d")"; for e in dev prod; do [ -d "deploy/$a/$e" ] && echo "$a $e"; done; done)"
 else
   avant="$1" apres="$2"
