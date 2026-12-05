@@ -7,6 +7,12 @@ sans autre geste. Votre code applicatif vit ailleurs ; ici, seulement le déploi
 En 15 minutes : votre page en ligne sur `https://<app>-dev.alson-lab.fr`, chaque PR vérifiée contre les règles réelles
 des clusters.
 
+> **Dev et prod sont deux dossiers, pas deux branches.** Tout est sur `main`. Le cluster dev lit `deploy/<app>/dev/`,
+> le cluster prod lit `deploy/<app>/prod/`, et les deux lisent `deploy/<app>/base/`. Pour livrer, une PR change
+> l'image dans `dev/`, puis, la version validée, une autre PR recopie la même image dans `prod/`. Chaque fusion
+> déploie. Une branche sert seulement à préparer une PR : elle n'est jamais déployée, et il n'y a ni branche `dev`
+> ni branche `prod`.
+
 **Lisez d'abord la [vue d'ensemble](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/vue-ensemble.md)**
 (5 minutes) : à quoi sert le homelab, dev et prod, la sécurité, vos données, et les prérequis.
 
