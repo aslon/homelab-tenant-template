@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Personnalise le modèle pour votre équipe, une fois, juste après « Use this template » :
 #   ./init.sh <équipe> [app]      (app : hello par défaut)
-# Remplace monequipe et hello dans deploy/ et .github/, renomme deploy/hello en deploy/<app>. Rien d'autre : relisez le
+# Remplace monequipe et hello dans deploy/, .github/ et app/, renomme deploy/hello en deploy/<app>. Rien d'autre : relisez le
 # diff (git diff), puis commitez. Relancé avec les mêmes noms, il ne change rien.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -14,7 +14,7 @@ echo "[1/3] Noms"
 [ $(( ${#APP} + 4 )) -le 63 ] || { echo "hôte $APP-dev.alson-lab.fr trop long (app : 59 caractères au plus)" >&2; exit 2; }
 
 echo "[2/3] Remplacements"
-if ! grep -rqw monequipe deploy .github 2>/dev/null; then
+if ! grep -rqw monequipe deploy .github app 2>/dev/null; then
   if [ -d "deploy/$APP" ] && grep -qE "^ +team: $TEAM( |$)" "deploy/$APP/dev/kustomization.yaml" 2>/dev/null; then
     echo "déjà personnalisé pour $TEAM/$APP : rien à faire"; exit 0
   fi
@@ -25,9 +25,9 @@ fi
 # changent aussi (le tiret coupe le mot), « Hello » de la page reste.
 while IFS= read -r f; do
   T="$TEAM" A="$APP" perl -pi -e 's/\bmonequipe\b/$ENV{T}/g; s/\bhello\b/$ENV{A}/g' "$f"
-done < <(grep -rlwE 'monequipe|hello' deploy .github)
+done < <(grep -rlwE 'monequipe|hello' deploy .github app)
 
 echo "[3/3] Résultat"
-grep -rqw monequipe deploy .github && { echo "monequipe encore présent : signalez-le à l'admin" >&2; exit 1; }
+grep -rqw monequipe deploy .github app && { echo "monequipe encore présent : signalez-le à l'admin" >&2; exit 1; }
 echo "Personnalisé pour l'équipe $TEAM, app $APP (namespace $TEAM-$APP, hôtes $APP-dev.alson-lab.fr et $APP.alson-lab.fr)."
 echo "Ensuite : git diff, puis une branche et une PR (README, étape 3)."

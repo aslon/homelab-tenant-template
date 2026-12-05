@@ -2,7 +2,7 @@
 
 Ce dépôt décrit **ce qui tourne** pour votre équipe sur le homelab : une page « Bonjour depuis le homelab » en dev,
 puis en prod. Argo CD lit `deploy/<app>/dev/` et `deploy/<app>/prod/` sur `main` : une fusion sur `main` **déploie**,
-sans autre geste. Votre code applicatif vit ailleurs ; ici, seulement le déploiement.
+sans autre geste. Pour la prise en main, `app/` contient aussi une petite app et sa chaîne de build (étape 5).
 
 En 15 minutes : votre page en ligne sur `https://<app>-dev.alson-lab.fr`, chaque PR vérifiée contre les règles réelles
 des clusters.
@@ -85,12 +85,75 @@ La toute première livraison attend que l'admin ait déclaré votre équipe : il
 l'admin** : il ouvre votre hôte public et votre namespace de prod. Ensuite, une fusion sur `main` qui touche `prod/`
 part en production sans autre geste.
 
+## 5. Votre code : construire et livrer automatiquement
+
+Le dossier `app/` contient une petite app Python (une page, une route `/health`, ses tests, son `Dockerfile`) et deux
+workflows la livrent :
+
+```text
+push sur main qui touche app/
+  └─ construire : tests → image linux/amd64 → ghcr.io/<compte>/<app>:sha-…@sha256:… → PR « dev: <app> sha-… »
+       fusion de la PR ─► dev (3 minutes environ)
+Actions → promouvoir → Run workflow
+  └─ PR « prod: <app> sha-… » : la même image (même tag, même digest) recopiée dans prod/
+       fusion de la PR ─► prod
+après chaque fusion qui touche deploy/
+  └─ fumee : attend « ok sha-… » sur /health de l'environnement touché (6 min au plus), sinon échec
+```
+
+> **Simplification pour la prise en main, pas la cible.** Ici le code et le déploiement partagent un dépôt. En cible,
+> le code vit dans son propre dépôt, avec `app/` et `construire.yml`, et ouvre ses PR sur ce dépôt-ci (même GitHub
+> App, installée sur les deux) : un commit de code ne touche alors jamais à l'état voulu des clusters. Voir le
+> [guide d'usage](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#construire-et-livrer-avec-github-actions).
+
+**Une fois, la GitHub App.** Les PR doivent être ouvertes par une GitHub App : GitHub ne lance aucune CI sur une PR
+ouverte par le jeton par défaut des workflows, et le check `homelab / verifier` ne tournerait pas.
+
+1. **Settings → Developer settings → GitHub Apps → New GitHub App**, sur le compte ou l'organisation qui possède ce
+   dépôt : nom `<équipe>-livraison` (unique sur GitHub, ajoutez un suffixe si besoin), Homepage URL = l'adresse de ce
+   dépôt, **Webhook : décochez « Active »**. Permissions du dépôt : **Contents** et **Pull requests** en « Read and
+   write », rien d'autre. « Only on this account ». Créez.
+2. Notez le **Client ID** (`Iv23…`, page General), puis **Credentials → Key pairs → New key** : le fichier
+   `<app>.<date>.private-key.pem` se télécharge **une seule fois** (GitHub n'en garde que la partie publique). Perdu ?
+   Créez-en une autre et supprimez l'ancienne.
+3. **Install App** → votre compte ou organisation → **Install** → « Only select repositories » → ce dépôt. Sans
+   installation, **construire** échoue à l'étape « Jeton de la GitHub App » avec `Not Found`.
+4. Dans ce dépôt, **Settings → Secrets and variables → Actions** : variable `HOMELAB_APP_CLIENT_ID` (le Client ID),
+   secret `HOMELAB_APP_PRIVATE_KEY` (tout le contenu du `.pem`), par exemple
+   `gh secret set HOMELAB_APP_PRIVATE_KEY < ~/Downloads/<app>.<date>.private-key.pem`. Puis supprimez le `.pem`.
+
+Sans App, les workflows marchent quand même (avec « Allow GitHub Actions to create and approve pull requests » coché
+dans **Settings → Actions → General**), mais il faut fermer puis rouvrir chaque PR pour que la CI tourne.
+
+**Première livraison de votre code.**
+
+1. Changez `app/` (par exemple le message de `main.py`), PR, fusion : le workflow **construire** tourne (onglet
+   Actions) et ouvre la PR « dev: … ».
+2. La première fois seulement, choisissez la visibilité de l'image, privée à sa création sur ghcr.io. Une image
+   contient votre code (en clair pour Python ou Node) :
+   - **code public** (dépôt public) : passez-la en publique, votre profil ou organisation → **Packages** → `<app>` →
+     **Package settings → Change visibility → Public** ;
+   - **sinon, gardez-la privée** (la cible pour du code non public) et donnez au cluster un jeton de lecture scellé :
+     [pas à pas](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#image-publique-ou-privée).
+
+   Le workflow **construire** avertit si l'image est publique, ou privée sans jeton déclaré.
+3. Fusionnez la PR « dev: … » : la page de `https://<app>-dev.alson-lab.fr` affiche la nouvelle version.
+4. Validé en dev : **Actions → promouvoir → Run workflow**, puis fusionnez la PR « prod: … ».
+5. Après chaque fusion, le workflow **fumee** vérifie que `/health` répond la version livrée. En prod (app publique),
+   il tourne d'office. En dev, demandez à l'admin `smoke: true` pour votre app (ouvre `/health` seul, sans
+   connexion) ; sans cela, le test de dev est sauté, comme celui d'une app protégée par Access en prod. Pour le
+   couper : variable de dépôt `HOMELAB_FUMEE` = `off`.
+
+Pour votre propre app : remplacez le contenu de `app/` (le `Dockerfile` construit depuis `app/`, l'image doit écouter
+sur le port 8080 et tourner sans root), et adaptez `deploy/<app>/base/app.yaml` (sonde, variables, ressources, puis
+retirez la ConfigMap de la page nginx : [déployer votre propre application](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#déployer-votre-propre-application)).
+
 ## Au quotidien
 
 | Je veux | Je fais |
 |---|---|
-| Une nouvelle version en dev | Changer `newTag` **et** `digest` dans `deploy/<app>/dev/kustomization.yaml`, PR, fusion |
-| La même version en prod | PR qui recopie **les mêmes** `newTag` et `digest` dans `prod/` |
+| Une nouvelle version en dev | Fusionner un changement de `app/`, puis la PR « dev: … » ouverte par **construire** (ou, à la main : `newTag` **et** `digest` dans `deploy/<app>/dev/kustomization.yaml`) |
+| La même version en prod | **Actions → promouvoir → Run workflow**, puis fusionner la PR « prod: … » (elle recopie **les mêmes** `newTag` et `digest` dans `prod/`) |
 | Revenir en arrière | `git revert` de la PR, fusion |
 | Changer la structure (port, variable) | D'abord un patch dans `dev/`, puis dans `base/` une fois validé : `base/` part dans les deux clusters |
 | Comprendre un refus | Le message du check ou d'Argo CD, puis la [table des règles](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#les-règles) |

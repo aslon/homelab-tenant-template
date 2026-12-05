@@ -1,0 +1,28 @@
+# Test de fumée après déploiement : à chaque fusion sur main qui touche deploy/<app>/{base,dev,prod}, attend que
+# /health de l'environnement touché réponde « ok <tag> » (le tag de son kustomization.yaml), 6 minutes au plus.
+# Échec = la version livrée ne tourne pas : voir Argo CD. /health de dev n'est joignable que si l'admin a déclaré
+# smoke: true pour l'app ; sinon le test de dev est sauté, sans échec. Lancement à la main : Actions → fumee → Run
+# workflow (tous les environnements). Désactiver : variable de dépôt HOMELAB_FUMEE = off.
+name: fumee
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/*/dev/**", "deploy/*/prod/**", "deploy/*/base/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fumee:
+    if: github.repository != 'aslon/homelab-tenant-template' && vars.HOMELAB_FUMEE != 'off'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # commit d'avant la fusion, pour savoir quels environnements ont changé
+          persist-credentials: false
+      - name: /health de chaque environnement déployé
+        env:
+          AVANT: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          if [ -n "$AVANT" ]; then .github/scripts/fumee.sh "$AVANT" "$GITHUB_SHA"; else .github/scripts/fumee.sh tout; fi

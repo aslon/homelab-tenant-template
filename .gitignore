@@ -1,0 +1,4 @@
+# Fichiers produits en local, jamais versionnés.
+__pycache__/
+*.pyc
+.DS_Store
