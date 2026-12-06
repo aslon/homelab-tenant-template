@@ -26,6 +26,7 @@ env:
   APP: hello
 jobs:
   build:
+    name: build (tests, image)
     if: github.repository != 'aslon/homelab-tenant-template' # pas dans le modèle lui-même
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -77,6 +78,7 @@ jobs:
         run: .github/scripts/visibilite.sh "$NOM" "$TAG" "deploy/$APP"
 
   dev:
+    name: dev (PR fusionnée sur checks verts)
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -125,6 +127,7 @@ jobs:
         run: .github/scripts/fusionner.sh "$URL"
 
   fumee-dev:
+    name: fumée dev
     needs: dev
     if: needs.dev.outputs.avec_app == 'true'
     runs-on: ubuntu-24.04
@@ -153,6 +156,7 @@ jobs:
           fi
 
   prod:
+    name: PR prod (à valider)
     needs: [build, fumee-dev]
     if: needs.fumee-dev.outputs.verifie == 'true' # jamais de PR prod pour une dev non vérifiée
     runs-on: ubuntu-24.04
