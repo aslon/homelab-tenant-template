@@ -16,8 +16,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Tests de l'app
-        working-directory: app
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: python3 -m unittest -v
+      - name: Tests de l'app (bilan sous le graphe)
+        run: .github/scripts/tests.sh

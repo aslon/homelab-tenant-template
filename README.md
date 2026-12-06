@@ -98,11 +98,12 @@ workflow **livrer** la mène jusqu'à la porte de la prod, en un seul pipeline (
 
 ```text
 PR de code ── tests (workflow tests) ─► fusion
-  └─ livrer :  build ──► dev ──► fumée dev ──► PR « prod: » ouverte
-               tests,    PR « dev: »  /health répond   │
-               image     fusionnée dès  « ok sha-… »    └─ vous la relisez et la fusionnez : c'est la
-               ghcr.io   que les checks                    validation de la prod ─► prod, puis fumee
-                         sont verts
+  └─ livrer :  tests ─► build ──► dev ──► fumée dev ──► PR « prod: » ──► fumée prod
+                        image     PR « dev: »  /health répond   ouverte         (en attente)
+                        ghcr.io   fusionnée dès  « ok sha-… »      │                ▲
+                                  que les checks                   └─ vous la relisez et la fusionnez : c'est la
+                                  sont verts                          validation de la prod ─► prod, et la fumée prod
+                                                                      se relance dans ce même run
 ```
 
 - **Dev en continu** : chaque fusion de code arrive en dev sans geste. La PR « dev: » est fusionnée par le workflow
@@ -124,7 +125,9 @@ PR de code ── tests (workflow tests) ─► fusion
   (pas les PR « dev: » de **livrer**, déjà vérifiées par lui).
 - **Voir où en est chaque environnement** : page d'accueil du dépôt → **Deployments** (colonne de droite). Chaque
   fumée y enregistre un déploiement de l'environnement GitHub `dev` ou `prod`, réussi ou en échec (un test sauté
-  compte comme réussi) : version active, historique, lien de l'app et du run. Le graphe d'un run (Actions → livrer) montre les étapes d'une livraison. N'ajoutez pas
+  compte comme réussi) : version active, historique, lien de l'app et du run. Le graphe d'un run (Actions → livrer)
+  montre toute la livraison, avec dessous le bilan des tests (réussis, sautés, en échec) et les liens de dev et prod : « fumée prod » y reste sautée jusqu'à la fusion de la PR prod, puis **fumee** la relance
+  dans ce même run (tentative 2, possible 30 jours ; au-delà, **fumee** fait le test dans son propre run). N'ajoutez pas
   d'approbation obligatoire à ces environnements : valider la prod, c'est fusionner sa PR, et une règle bloquerait
   la fumée.
 
@@ -168,7 +171,8 @@ fusionnez-la, puis **Actions → promouvoir** pour la prod (sa PR, sans CI non p
    avec l'image privée : une fois la visibilité réglée (ou le jeton fusionné), relancez-le (**Re-run**) ; l'image
    est reprise, pas reconstruite.
 3. Une fois **livrer** vert, la page de `https://<app>-dev.alson-lab.fr` affiche la nouvelle version.
-4. Validé en dev : relisez et fusionnez la PR « prod: … » ; **fumee** vérifie ensuite la prod.
+4. Validé en dev : relisez et fusionnez la PR « prod: … » ; la fumée de prod se relance dans le run **livrer**, qui
+   devient vert de bout en bout.
 5. La fumée attend `ok sha-…` sur `/health`. En prod (app publique), elle tourne d'office. En dev, demandez à
    l'admin `smoke: true` pour votre app (ouvre `/health` seul, sans connexion) ; sans cela, la fumée de dev est
    sautée et **livrer** ne propose pas la prod (passez par **promouvoir** après avoir vérifié dev). En prod, elle
