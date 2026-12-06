@@ -3,7 +3,7 @@
 # (celui dont l'image tourne en dev), ses notes la liste des PR depuis la dernière version publiée. Numéro proposé :
 # dernière version publiée + 1 sur la correction (v1.4.0 → v1.4.1), v1.0.0 s'il n'y en a pas ; un numéro changé à la
 # main dans le brouillon est gardé. Publier ce brouillon (Releases → Publish) lance le workflow publier (prod).
-# Imprime le numéro du brouillon. Utilise gh (GH_TOKEN avec contents: write, GH_REPO = propriétaire/dépôt).
+# Imprime « <numéro> <lien du formulaire de publication> ». Utilise gh (GH_TOKEN avec contents: write, GH_REPO = propriétaire/dépôt).
 #   brouillon.sh <sha du commit livré>
 set -euo pipefail
 sha="$1"
@@ -25,14 +25,15 @@ args=(-f "tag_name=$version" -f "target_commitish=$sha")
 [ -z "$dernier" ] || args+=(-f "previous_tag_name=$dernier")
 notes="$(gh api -X POST "repos/$GH_REPO/releases/generate-notes" "${args[@]}" --jq .body)"
 if [ -n "$brouillon" ]; then
-  gh api -X PATCH "repos/$GH_REPO/releases/$(jq -r .id <<<"$brouillon")" -f "tag_name=$version" -f "name=$version" \
-    -f "target_commitish=$sha" -f "body=$notes" >/dev/null
+  page="$(gh api -X PATCH "repos/$GH_REPO/releases/$(jq -r .id <<<"$brouillon")" -f "tag_name=$version" -f "name=$version" \
+    -f "target_commitish=$sha" -f "body=$notes" --jq .html_url)"
   # Autres brouillons (publication refusée, remise en brouillon) : supprimés, un seul brouillon à la fois.
   for id in $(jq -r --argjson garde "$(jq .id <<<"$brouillon")" '.[] | select(.draft and .id != $garde) | .id' <<<"$releases"); do
     gh api -X DELETE "repos/$GH_REPO/releases/$id" >/dev/null || true
   done
 else
-  gh api -X POST "repos/$GH_REPO/releases" -f "tag_name=$version" -f "name=$version" -f "target_commitish=$sha" \
-    -f "body=$notes" -F draft=true >/dev/null
+  page="$(gh api -X POST "repos/$GH_REPO/releases" -f "tag_name=$version" -f "name=$version" -f "target_commitish=$sha" \
+    -f "body=$notes" -F draft=true --jq .html_url)"
 fi
-echo "$version"
+# Formulaire d'édition du brouillon : numéro modifiable, bouton « Publish release » en bas (publier = lancer la prod).
+echo "$version $(sed 's#/releases/tag/#/releases/edit/#' <<<"$page")"

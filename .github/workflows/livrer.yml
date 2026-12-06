@@ -187,17 +187,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: echo "version=$(.github/scripts/brouillon.sh "$GITHUB_SHA")" >>"$GITHUB_OUTPUT"
+        run: |
+          read -r version lien < <(.github/scripts/brouillon.sh "$GITHUB_SHA")
+          printf 'version=%s\nlien=%s\n' "$version" "$lien" >>"$GITHUB_OUTPUT"
       - name: Résumé (version, tests, fumée, image)
         env:
           VERSION: ${{ steps.brouillon.outputs.version }}
+          LIEN: ${{ steps.brouillon.outputs.lien }}
           TESTS: ${{ needs.tests.outputs.bilan }}
           IMAGE: ${{ needs.build.outputs.nom }}:${{ needs.build.outputs.tag }}@${{ needs.build.outputs.digest }}
           DEPOT: ${{ github.repository }}
         run: |
           read -r r s e t <<<"$TESTS"
           .github/scripts/resume.sh "Livraison en dev de $APP" \
-            "Version proposée|$VERSION en brouillon : pour la prod, https://github.com/$DEPOT/releases → modifier le numéro si besoin → Publish" \
+            "Mettre en prod|publier $VERSION (numéro modifiable, bouton Publish release en bas) : $LIEN" \
             "Tests|$r réussis, $s sautés, $e en échec (sur $t)" \
             "Fumée dev|vérifiée, https://$APP-dev.alson-lab.fr" \
             "Image|$IMAGE"

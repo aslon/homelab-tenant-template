@@ -33,6 +33,18 @@ for run in $runs; do
 done
 [ -n "$verifie" ] || refuser "Aucun run livrer du commit ${court} n'a réussi sa fumée de dev."
 
+# Badge « Latest » des Releases = la version en prod : GitHub vient de le donner à cette version, pas encore en prod ;
+# il revient à la release qui tourne en prod (la fumée prod le rendra à celle-ci). Sans release en prod : inchangé.
+read -r _ tag_prod _ < <(.github/scripts/image.sh lire "deploy/$APP/prod/kustomization.yaml")
+for v in $(gh api "repos/$GH_REPO/releases?per_page=20" --jq '.[] | select(.draft | not) | "\(.id),\(.tag_name)"' 2>/dev/null); do
+  [ "${v#*,}" != "$VERSION" ] || continue
+  c="$(gh api "repos/$GH_REPO/commits/${v#*,}" --jq .sha 2>/dev/null)" || continue
+  if [ "sha-${c::12}" = "$tag_prod" ]; then
+    gh api -X PATCH "repos/$GH_REPO/releases/${v%%,*}" -f make_latest=true >/dev/null 2>&1 || true
+    break
+  fi
+done
+
 docker buildx imagetools create -t "$nom:$VERSION" "$nom:$tag@$digest" >/dev/null 2>&1 ||
   echo "::warning title=Nom $VERSION non ajouté à l'image::$nom:$tag reste la seule référence (sans effet sur le déploiement)."
 [ -z "${GITHUB_OUTPUT:-}" ] || printf 'nom=%s\ntag=%s\ndigest=%s\nrun_dev=%s\n' "$nom" "$tag" "$digest" "$verifie" >>"$GITHUB_OUTPUT"

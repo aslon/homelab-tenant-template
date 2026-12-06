@@ -120,13 +120,15 @@ quand dev vous convient : Releases → le brouillon → numéro à changer si be
   version + 1 sur la correction (`v1.4.0` → `v1.4.1`), `v1.0.0` la première fois. Changez-le avant de publier si la
   version le mérite : `v1.5.0` pour une fonctionnalité, `v2.0.0` pour une rupture (version sémantique). Tout ce qui
   part en dev n'a pas à partir en prod : publiez quand dev vous convient, une version peut regrouper plusieurs
-  fusions.
+  fusions. Raccourci : la première ligne du résumé du run **livrer**, « Mettre en prod », ouvre directement le
+  formulaire de publication du brouillon (bouton **Publish release** en bas).
 - **Publier** le brouillon lance **publier** : il vérifie que l'image de cette version est celle qui tourne en dev et
   a passé sa fumée (sinon la release redevient brouillon, son tag est supprimé, et le run dit pourquoi), puis ouvre la
   PR « prod: <app> sha-… (v1.4.1) », même image, même digest. **La fusionner, c'est valider la prod** ; la trace reste
   dans Git, et `git revert` la défait. En attendant : statut « prod » jaune sur le commit de la version, et « ⏳ Prod :
   à valider » en tête de ses notes ; après la fusion, la fumée prod se relance dans le run **publier**, qui devient
-  vert de bout en bout, statut vert et « ✅ En prod depuis le … ». La version est aussi un second nom de l'image sur
+  vert de bout en bout, statut vert et « ✅ En prod depuis le … ». Le badge **Latest** des Releases (colonne de droite
+  du dépôt) suit la prod : il passe à la nouvelle version une fois sa fumée prod réussie, pas à la publication. La version est aussi un second nom de l'image sur
   ghcr.io (`<app>:v1.4.1`, même digest) ; `deploy/` garde `sha-…@digest`.
 - Sans `smoke: true` (étape 5 ci-dessous), dev n'est pas vérifiable : **livrer** ne propose aucune version
   (avertissement « Prod non proposée ») ; vérifiez dev, puis **promouvoir**. Un échec (test, check, déploiement,

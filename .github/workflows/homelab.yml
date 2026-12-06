@@ -9,7 +9,7 @@ jobs:
     # Épinglé par SHA ; version-kit = le même SHA (un workflow réutilisable ne connaît pas sa propre version).
     # PR DEPENDABOT : elle ne change que uses: ; recopiez le même SHA dans version-kit, sinon la CI échoue
     # (« Mettez version-kit au même SHA que uses: »).
-    uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@465f63e98124fd1ad214ec79e39eab8f6ffe7ba3 # v1.9.0
+    uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@03ec8713a47b049d39115739b35fabc89c50f24c # v1.9.1
     with:
       team: monequipe
-      version-kit: 465f63e98124fd1ad214ec79e39eab8f6ffe7ba3 # v1.9.0
+      version-kit: 03ec8713a47b049d39115739b35fabc89c50f24c # v1.9.1
