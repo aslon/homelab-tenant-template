@@ -4,7 +4,8 @@
 #   → fumée dev (/health répond « ok <tag> » ; déploiement de l'environnement GitHub dev, voir Deployments)
 #   → prod (PR « prod: » ouverte, même image : la valider = la relire et la fusionner ; le workflow fumee vérifie
 #     ensuite la prod).
-# Rien n'est proposé pour la prod si un check, le déploiement ou la fumée de dev échoue. promouvoir.yml reste pour
+# Rien n'est proposé pour la prod si un check, le déploiement ou la fumée de dev échoue, ni si dev n'est pas
+# vérifiable (sans smoke: true, /health de dev est derrière Access : promouvoir à la main après vérification). promouvoir.yml reste pour
 # promouvoir à la main ce qui est en dev.
 # Simplification pour la prise en main : en cible, le code et le build vivent dans un dépôt de code à part (README).
 # Identifiant : la GitHub App de l'équipe (variable HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY). Sans App,
@@ -131,16 +132,29 @@ jobs:
     environment: # déploiement enregistré : page d'accueil du dépôt → Deployments → dev
       name: dev
       url: https://${{ env.APP }}-dev.alson-lab.fr
+    outputs:
+      verifie: ${{ steps.fumee.outputs.verifie }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main # avec la PR dev fusionnée : le tag attendu
           persist-credentials: false
       - name: /health de dev répond la version livrée
-        run: .github/scripts/fumee.sh app "$APP" dev
+        id: fumee
+        run: |
+          sortie="$(.github/scripts/fumee.sh app "$APP" dev)" || { echo "$sortie"; exit 1; }
+          echo "$sortie"
+          # Sans smoke: true, /health de dev est derrière Access : test sauté, dev non vérifié, prod non proposée.
+          if grep -q 'title=Test de fumée sauté' <<<"$sortie"; then
+            echo "verifie=false" >>"$GITHUB_OUTPUT"
+            echo "::warning title=Prod non proposée::dev n'est pas vérifiable (/health derrière Access : demandez smoke: true à l'admin). Vérifiez dev vous-même, puis Actions → promouvoir."
+          else
+            echo "verifie=true" >>"$GITHUB_OUTPUT"
+          fi
 
   prod:
     needs: [build, fumee-dev]
+    if: needs.fumee-dev.outputs.verifie == 'true' # jamais de PR prod pour une dev non vérifiée
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

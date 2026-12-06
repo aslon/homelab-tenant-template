@@ -40,10 +40,11 @@ Pour remplacer l'exemple par **votre** app, son image doit :
 1. En haut de cette page : **Use this template → Create a new repository**, nommé `<équipe>-deploy`.
    **Public**, ou **privé seulement sur un compte ou une organisation dont le plan applique les règles de branche**
    (GitHub Pro, Team ou Enterprise) : sur GitHub Free, un dépôt privé accepte les règles mais ne les fait pas
-   respecter, et rien n'empêcherait une fusion sans revue de partir en production.
+   respecter, et rien n'empêcherait une fusion sans PR ni check de partir en production.
 2. Dans le nouveau dépôt : **Settings → Deploy keys → Add deploy key**, une fois par clé reçue, **sans** cocher « Allow
    write access ». Le homelab lit votre dépôt, il n'y écrit jamais.
-3. **Settings → Rules → Rulesets** sur `main` : PR obligatoire (avec revue si vous êtes plusieurs), pas de
+3. **Settings → Rules → Rulesets** sur `main` : PR obligatoire **sans approbation obligatoire** (elle bloquerait
+   la fusion automatique des PR « dev: » par **livrer** ; la prod se valide en fusionnant sa PR), pas de
    suppression ni de force-push. Le check de la CI s'ajoute à l'étape 3, une fois qu'il a tourné une première fois.
 
 ## 2. Personnaliser
@@ -54,7 +55,7 @@ git clone git@github.com:<vous>/<équipe>-deploy.git && cd <équipe>-deploy
 git diff                        # relisez : noms, namespace <équipe>-<app>, hôtes, workflow
 ```
 
-`init.sh` remplace `monequipe` et `hello` dans `deploy/` et `.github/`, et ne fait rien d'autre. Vérifiez les rendus :
+`init.sh` remplace `monequipe` et `hello` dans `deploy/`, `app/` et `.github/`, et ne fait rien d'autre. Vérifiez les rendus :
 
 ```bash
 kubectl kustomize deploy/<app>/dev     # namespace <équipe>-<app>, hôte <app>-dev.alson-lab.fr
@@ -69,7 +70,7 @@ git add -A && git commit -m "Personnalisation du modèle"
 git push -u origin premiere-livraison
 ```
 
-Ouvrez une PR vers `main`. En une minute environ, le check **homelab / verifier** dit `OK <app>/dev` et
+Ouvrez une PR vers `main`. En moins d'une minute, le check **homelab / verifier** dit `OK <app>/dev` et
 `OK <app>/prod`, ou `REFUS … : <message du cluster>`.
 
 Le check a maintenant tourné une fois : rendez-le obligatoire. **Settings → Rules → Rulesets**, règle de `main` :
@@ -78,6 +79,11 @@ fusionnez : dans les minutes qui suivent, `https://<app>-dev.alson-lab.fr` affic
 la page, et Argo CD dev montre `<équipe>-<app>` **Synced** et **Healthy**.
 
 La toute première livraison attend que l'admin ait déclaré votre équipe : il vous prévient.
+
+Avant l'étape 5, deux workflows tournent déjà et échouent, c'est attendu : **fumee** (la page nginx n'a pas de
+`/health`, et l'hôte n'est peut-être pas encore ouvert) et **livrer** si cette fusion touche `app/` (la GitHub App
+n'existe pas encore). Pour ne pas voir **fumee** en rouge d'ici là : variable de dépôt `HOMELAB_FUMEE` = `off`
+(**Settings → Secrets and variables → Actions → Variables**), retirée à l'étape 5.
 
 ## 4. Passer en production
 
@@ -91,7 +97,7 @@ Le dossier `app/` contient une petite app Python (une page, une route `/health`,
 workflow **livrer** la mène jusqu'à la porte de la prod, en un seul pipeline (onglet Actions → livrer) :
 
 ```text
-PR de code (tests, check homelab / verifier) ─► fusion
+PR de code ── tests (workflow tests) ─► fusion
   └─ livrer :  build ──► dev ──► fumée dev ──► PR « prod: » ouverte
                tests,    PR « dev: »  /health répond   │
                image     fusionnée dès  « ok sha-… »    └─ vous la relisez et la fusionnez : c'est la
@@ -101,14 +107,24 @@ PR de code (tests, check homelab / verifier) ─► fusion
 
 - **Dev en continu** : chaque fusion de code arrive en dev sans geste. La PR « dev: » est fusionnée par le workflow
   seulement si ses checks sont verts (`homelab / verifier` valide `deploy/` avant qu'Argo CD ne le lise).
-- **Prod sur validation** : la PR « prod: » (même image, même digest) n'est ouverte que si la fumée de dev est verte.
-  La fusionner, c'est valider ; la trace reste dans Git (qui, quand, quel diff), et `git revert` la défait.
-- Un échec (test, check, déploiement, fumée) arrête le pipeline au rouge : rien n'est proposé pour la prod.
+- **Tests avant la fusion** : le workflow **tests** joue les tests de l'app sur chaque PR qui touche `app/` (check
+  `tests / app`). Ne le rendez pas obligatoire : il ne tourne pas sur les autres PR, qui resteraient bloquées.
+- **Prod sur validation** : la PR « prod: » (même image, même digest) n'est ouverte que si la fumée de dev a
+  **vérifié** la nouvelle version. Sans `smoke: true` (étape 5 ci-dessous), dev n'est pas vérifiable : **livrer**
+  s'arrête après la dev avec l'avertissement « Prod non proposée » ; vérifiez dev, puis **promouvoir**. La fusionner,
+  c'est valider ; la trace reste dans Git (qui, quand, quel diff), et `git revert` la défait.
+- Un échec (test, check, déploiement, fumée) arrête le pipeline au rouge : rien n'est proposé pour la prod. Si la
+  fumée de dev échoue, la PR « dev: » est déjà fusionnée : dev garde cette version ; corrigez par une nouvelle
+  livraison, ou `git revert` de la PR « dev: ».
+- **Relancer une livraison** : **Re-run** du run, ou **Actions → livrer → Run workflow**. L'image d'un commit déjà
+  poussée est reprise telle quelle (même digest), jamais reconstruite ; si elle est déjà en place, rien n'est
+  rouvert. Les livraisons passent une à la fois, dans l'ordre des fusions.
 - **promouvoir** (Actions → Run workflow) ouvre à la main la PR « prod: » de ce qui est en dev ; **fumee** vérifie
-  `/health` après toute fusion dans `deploy/`, y compris un changement fait à la main.
+  `/health` après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base`, y compris un changement fait à la main
+  (pas les PR « dev: » de **livrer**, déjà vérifiées par lui).
 - **Voir où en est chaque environnement** : page d'accueil du dépôt → **Deployments** (colonne de droite). Chaque
-  fumée réussie y enregistre un déploiement de l'environnement GitHub `dev` ou `prod` : version active, historique,
-  lien de l'app et du run. Le graphe d'un run (Actions → livrer) montre les étapes d'une livraison. N'ajoutez pas
+  fumée y enregistre un déploiement de l'environnement GitHub `dev` ou `prod`, réussi ou en échec (un test sauté
+  compte comme réussi) : version active, historique, lien de l'app et du run. Le graphe d'un run (Actions → livrer) montre les étapes d'une livraison. N'ajoutez pas
   d'approbation obligatoire à ces environnements : valider la prod, c'est fusionner sa PR, et une règle bloquerait
   la fumée.
 
@@ -125,17 +141,17 @@ ouverte par le jeton par défaut des workflows, et le check `homelab / verifier`
    dépôt, **Webhook : décochez « Active »**. Permissions du dépôt : **Contents** et **Pull requests** en « Read and
    write », rien d'autre. « Only on this account ». Créez.
 2. Notez le **Client ID** (`Iv23…`, page General), puis **Credentials → Key pairs → New key** : le fichier
-   `<app>.<date>.private-key.pem` se télécharge **une seule fois** (GitHub n'en garde que la partie publique). Perdu ?
+   `<équipe>-livraison.<date>.private-key.pem` se télécharge **une seule fois** (GitHub n'en garde que la partie publique). Perdu ?
    Créez-en une autre et supprimez l'ancienne.
 3. **Install App** → votre compte ou organisation → **Install** → « Only select repositories » → ce dépôt. Sans
    installation, **livrer** échoue à l'étape « Jeton de la GitHub App » avec `Not Found`.
 4. Dans ce dépôt, **Settings → Secrets and variables → Actions** : variable `HOMELAB_APP_CLIENT_ID` (le Client ID),
    secret `HOMELAB_APP_PRIVATE_KEY` (tout le contenu du `.pem`), par exemple
-   `gh secret set HOMELAB_APP_PRIVATE_KEY < ~/Downloads/<app>.<date>.private-key.pem`. Puis supprimez le `.pem`.
+   `gh secret set HOMELAB_APP_PRIVATE_KEY < ~/Downloads/<équipe>-livraison.<date>.private-key.pem`. Puis supprimez le `.pem`.
 
 Sans App (avec « Allow GitHub Actions to create and approve pull requests » coché dans **Settings → Actions →
 General**), **livrer** ouvre la PR « dev: » et s'arrête là : GitHub n'y lance pas la CI. Fermez puis rouvrez-la,
-fusionnez-la, puis **Actions → promouvoir** pour la prod.
+fusionnez-la, puis **Actions → promouvoir** pour la prod (sa PR, sans CI non plus : fermez et rouvrez-la aussi).
 
 **Première livraison de votre code.**
 
@@ -148,13 +164,16 @@ fusionnez-la, puis **Actions → promouvoir** pour la prod.
    - **sinon, gardez-la privée** (la cible pour du code non public) et donnez au cluster un jeton de lecture scellé :
      [pas à pas](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#image-publique-ou-privée).
 
-   Le workflow **livrer** avertit si l'image est publique, ou privée sans jeton déclaré.
+   Le workflow **livrer** avertit si l'image est publique, ou privée sans jeton déclaré. Le premier run a tourné
+   avec l'image privée : une fois la visibilité réglée (ou le jeton fusionné), relancez-le (**Re-run**) ; l'image
+   est reprise, pas reconstruite.
 3. Une fois **livrer** vert, la page de `https://<app>-dev.alson-lab.fr` affiche la nouvelle version.
 4. Validé en dev : relisez et fusionnez la PR « prod: … » ; **fumee** vérifie ensuite la prod.
 5. La fumée attend `ok sha-…` sur `/health`. En prod (app publique), elle tourne d'office. En dev, demandez à
    l'admin `smoke: true` pour votre app (ouvre `/health` seul, sans connexion) ; sans cela, la fumée de dev est
-   sautée (le pipeline continue), comme celle d'une app protégée par Access en prod. Pour couper **fumee** :
-   variable de dépôt `HOMELAB_FUMEE` = `off`.
+   sautée et **livrer** ne propose pas la prod (passez par **promouvoir** après avoir vérifié dev). En prod, elle
+   n'est sautée que pour une app protégée par Access. Pour couper **fumee** : variable de dépôt `HOMELAB_FUMEE` =
+   `off` (à retirer dès que votre app a son `/health`).
 
 Pour votre propre app : remplacez le contenu de `app/` (le `Dockerfile` construit depuis `app/`, l'image doit écouter
 sur le port 8080 et tourner sans root), et adaptez `deploy/<app>/base/app.yaml` (sonde, variables, ressources, puis
@@ -164,19 +183,19 @@ retirez la ConfigMap de la page nginx : [déployer votre propre application](htt
 
 | Je veux | Je fais |
 |---|---|
-| Une nouvelle version en dev | Fusionner un changement de `app/` : **livrer** l'amène en dev (ou, à la main : `newTag` **et** `digest` dans `deploy/<app>/dev/kustomization.yaml`) |
+| Une nouvelle version en dev | Fusionner un changement de `app/` : **livrer** l'amène en dev (à la main, `newTag` **et** `digest` dans `deploy/<app>/dev/kustomization.yaml`, seulement pour une image construite ailleurs) |
 | La même version en prod | Fusionner la PR « prod: … » ouverte par **livrer** (ou **Actions → promouvoir → Run workflow**) : elle recopie **les mêmes** `newTag` et `digest` dans `prod/` |
 | Revenir en arrière | `git revert` de la PR, fusion |
 | Changer la structure (port, variable) | D'abord un patch dans `dev/`, puis dans `base/` une fois validé : `base/` part dans les deux clusters |
 | Comprendre un refus | Le message du check ou d'Argo CD, puis la [table des règles](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#les-règles) |
 
-L'image s'écrit toujours avec son **digest** (`nom:tag@sha256:…`) : sans lui, le cluster la refuse. Votre CI de
-build peut écrire `newTag` et `digest` à votre place.
+L'image s'écrit toujours avec son **digest** (`nom:tag@sha256:…`) : sans lui, le cluster la refuse. **livrer** les
+écrit à votre place ; à la main, seulement pour une image construite ailleurs.
 
 ## Pour aller plus loin
 
 - **[Usage courant](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md)** : comment ça marche,
-  livrer une version, la CI, passer en prod, vos accès, `kubectl` en lecture sur dev, secrets (SealedSecret).
+  livrer une version, la livraison automatique (livrer, promouvoir, fumee, Deployments), la CI, passer en prod, vos accès, `kubectl` en lecture sur dev, secrets (SealedSecret).
 - **[Référence](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md)** : règles et messages de
   refus, quotas, réseau, dépannage, et ce que le homelab ne garantit pas (à lire avant d'y mettre quoi que ce soit
   d'important).

@@ -1,4 +1,4 @@
-"""Tests de l'app d'exemple, lancés par la CI de construction avant le build : python -m unittest (dans app/)."""
+"""Tests de l'app d'exemple : python -m unittest (dans app/), lancés par tests.yml sur chaque PR et par livrer avant le build."""
 
 import threading
 import unittest
