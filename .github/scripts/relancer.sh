@@ -2,7 +2,8 @@
 # Après la fusion d'une PR « prod: <app> sha-<12> (vX.Y.Z) » : relance le job « fumée prod » du run publier de cette
 # version (commit sha-<12>), pour que toute la mise en prod (vérification → PR prod → fumée prod) tienne sur un graphe.
 # Imprime « <app> prod » si la relance est faite (fumee ne refait pas ce test) ; rien sinon, code 0 : pas une PR de
-# release, run introuvable ou de plus de 30 jours, PR prod non ouverte par ce run (promouvoir), API en erreur. fumee
+# release, run introuvable ou de plus de 30 jours, API en erreur. Une PR de promouvoir avec version porte le même
+# titre : c'est la fumée du run publier de cette version qui est relancée (son état ✅ et Latest reviennent à elle). fumee
 # fait alors le test lui-même. Utilise gh (GH_TOKEN avec actions: write, GH_REPO = propriétaire/dépôt).
 #   relancer.sh <message du commit fusionné>
 set -uo pipefail

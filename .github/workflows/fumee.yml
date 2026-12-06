@@ -4,7 +4,7 @@
 # smoke: true pour l'app ; sinon le test de dev est sauté, sans échec. Lancement à la main : Actions → fumee → Run
 # workflow (tous les environnements). Désactiver : variable de dépôt HOMELAB_FUMEE = off.
 # PR « prod: » d'une release fusionnée : la fumée de prod est relancée dans le run publier qui l'a ouverte
-# (relancer.sh), pour un seul graphe ; ce workflow ne la refait que si la relance est impossible (promouvoir…).
+# (relancer.sh), pour un seul graphe ; ce workflow ne la refait que si la relance est impossible (promouvoir sans version, run de plus de 30 jours…).
 # Chaque vérification est un déploiement de l'environnement GitHub dev ou prod : page d'accueil du dépôt →
 # Deployments, la version active et l'historique de chaque environnement, avec le lien de l'app.
 name: fumee

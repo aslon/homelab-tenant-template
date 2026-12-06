@@ -12,7 +12,7 @@
 # Simplification pour la prise en main : en cible, le code et le build vivent dans un dépôt de code à part (README).
 # Identifiant : la GitHub App de l'équipe (variable HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY). Sans App,
 # GITHUB_TOKEN ouvre la PR dev mais GitHub n'y lance aucune CI : le pipeline s'arrête là (fermez et rouvrez la PR,
-# fusionnez-la ; la version se propose à la livraison suivante, ou Actions → promouvoir).
+# fusionnez-la). Dev n'est alors pas vérifié, aucune version n'est proposée : la prod passe par Actions → promouvoir.
 name: livrer
 on:
   push:
@@ -23,7 +23,7 @@ permissions:
   contents: read
 concurrency:
   group: livrer
-  cancel-in-progress: false # une livraison à la fois, dans l'ordre des fusions
+  cancel-in-progress: false # une livraison à la fois ; une en attente remplacée par une plus récente est annulée
 env:
   APP: hello
 jobs:
@@ -162,10 +162,10 @@ jobs:
         run: |
           sortie="$(.github/scripts/fumee.sh app "$APP" dev)" || { echo "$sortie"; exit 1; }
           echo "$sortie"
-          # Sans smoke: true, /health de dev est derrière Access : test sauté, dev non vérifié, prod non proposée.
+          # Sans smoke: true, /health de dev est derrière Access : test sauté, dev non vérifié, version non proposée.
           if grep -q 'title=Test de fumée sauté' <<<"$sortie"; then
             echo "verifie=false" >>"$GITHUB_OUTPUT"
-            echo "::warning title=Prod non proposée::dev n'est pas vérifiable (/health derrière Access : demandez smoke: true à l'admin). Aucune version proposée : vérifiez dev vous-même, puis Actions → promouvoir."
+            echo "::warning title=Version non proposée::dev n'est pas vérifiable (/health derrière Access : demandez smoke: true à l'admin). Aucune version proposée : vérifiez dev vous-même, puis Actions → promouvoir."
           else
             echo "verifie=true" >>"$GITHUB_OUTPUT"
           fi

@@ -12,7 +12,7 @@ lire() { GH_TOKEN="${GH_TOKEN_LECTURE:-$GH_TOKEN}" gh "$@"; }
 fin=$((SECONDS + attente))
 until [ -n "$(lire pr checks "$url" --json name --jq '.[].name' 2>/dev/null)" ]; do
   [ "$SECONDS" -lt "$fin" ] || {
-    echo "::error title=Aucun check sur la PR::$url n'a reçu aucun check en ${attente} s : la CI du homelab n'a pas démarré (GitHub App installée ?). PR laissée ouverte."
+    echo "::error title=Aucun check sur la PR::$url n'a reçu aucun check en ${attente} s : la CI du homelab n'a pas démarré (workflow homelab désactivé, ou Actions saturé ?). PR laissée ouverte."
     exit 1
   }
   sleep "$pas"
