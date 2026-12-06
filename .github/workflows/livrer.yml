@@ -1,19 +1,18 @@
-# Livrer : à chaque changement de app/ sur main, un seul pipeline, visible dans Actions → livrer :
+# Livrer : à chaque changement de app/ sur main, la livraison en dev, visible dans Actions → livrer :
 #   tests (de l'app, sur le code fusionné)
 #   → build (image linux/amd64 sur ghcr.io)
 #   → dev (PR « dev: » ouverte puis fusionnée dès que homelab / verifier est vert : déploiement continu en dev)
 #   → fumée dev (/health répond « ok <tag> » ; déploiement de l'environnement GitHub dev, voir Deployments)
-#   → PR prod (PR « prod: » ouverte, même image : la valider = la relire et la fusionner)
-#   → fumée prod : sautée au premier passage ; à la fusion de la PR prod, le workflow fumee relance ce job dans ce
-#     même run (le graphe montre alors tout le chemin ; déploiement de l'environnement GitHub prod). Relance possible
-#     30 jours ; au-delà, ou pour une prod changée à la main, fumee fait le test dans son propre run.
-# Rien n'est proposé pour la prod si un check, le déploiement ou la fumée de dev échoue, ni si dev n'est pas
-# vérifiable (sans smoke: true, /health de dev est derrière Access : promouvoir à la main après vérification). promouvoir.yml reste pour
-# promouvoir à la main ce qui est en dev.
+#   → version proposée : le brouillon de release (Releases) vise ce commit, numéro = dernière version + 1 sur la
+#     correction, modifiable à la main. Run vert = dev livrée et vérifiée, rien d'autre.
+# La prod est un geste à part : publier le brouillon (Releases → Publish) lance le workflow publier (vérification, PR
+# prod à fusionner, fumée prod). Rien n'est proposé si un check, le déploiement ou la fumée de dev échoue, ni si dev
+# n'est pas vérifiable (sans smoke: true, /health de dev est derrière Access : promouvoir à la main après
+# vérification).
 # Simplification pour la prise en main : en cible, le code et le build vivent dans un dépôt de code à part (README).
 # Identifiant : la GitHub App de l'équipe (variable HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY). Sans App,
 # GITHUB_TOKEN ouvre la PR dev mais GitHub n'y lance aucune CI : le pipeline s'arrête là (fermez et rouvrez la PR,
-# fusionnez-la, puis Actions → promouvoir).
+# fusionnez-la ; la version se propose à la livraison suivante, ou Actions → promouvoir).
 name: livrer
 on:
   push:
@@ -35,11 +34,16 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      bilan: ${{ steps.tests.outputs.bilan }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Tests de l'app (bilan sous le graphe)
+      - name: Tests de l'app (bilan dans le résumé de fin de run)
+        id: tests
+        env:
+          TESTS_RESUME: "0"
         run: .github/scripts/tests.sh
 
   build:
@@ -82,7 +86,6 @@ jobs:
           fi
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest introuvable : $digest"; exit 1; }
           echo "nom=$nom" >>"$GITHUB_OUTPUT"; echo "tag=$tag" >>"$GITHUB_OUTPUT"; echo "digest=$digest" >>"$GITHUB_OUTPUT"
-          echo "Image : \`$nom:$tag@$digest\`" >>"$GITHUB_STEP_SUMMARY"
       - name: Visibilité de l'image (avertissement seul)
         env:
           NOM: ${{ steps.image.outputs.nom }}
@@ -162,69 +165,39 @@ jobs:
           # Sans smoke: true, /health de dev est derrière Access : test sauté, dev non vérifié, prod non proposée.
           if grep -q 'title=Test de fumée sauté' <<<"$sortie"; then
             echo "verifie=false" >>"$GITHUB_OUTPUT"
-            echo "::warning title=Prod non proposée::dev n'est pas vérifiable (/health derrière Access : demandez smoke: true à l'admin). Vérifiez dev vous-même, puis Actions → promouvoir."
+            echo "::warning title=Prod non proposée::dev n'est pas vérifiable (/health derrière Access : demandez smoke: true à l'admin). Aucune version proposée : vérifiez dev vous-même, puis Actions → promouvoir."
           else
             echo "verifie=true" >>"$GITHUB_OUTPUT"
-            echo "Dev vérifiée : https://$APP-dev.alson-lab.fr" >>"$GITHUB_STEP_SUMMARY"
           fi
 
-  prod:
-    name: PR prod ouverte
-    needs: [build, fumee-dev]
-    if: needs.fumee-dev.outputs.verifie == 'true' # jamais de PR prod pour une dev non vérifiée
+  version:
+    name: version proposée (brouillon)
+    needs: [tests, build, fumee-dev]
+    if: needs.fumee-dev.outputs.verifie == 'true' # jamais de version proposée pour une dev non vérifiée
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read
+      contents: write # brouillon de release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
           persist-credentials: false
-      - name: Jeton de la GitHub App
-        id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.HOMELAB_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMELAB_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      - name: PR vers prod (validation humaine)
+      - name: Brouillon de release (prochaine version)
+        id: brouillon
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: echo "version=$(.github/scripts/brouillon.sh "$GITHUB_SHA")" >>"$GITHUB_OUTPUT"
+      - name: Résumé (version, tests, fumée, image)
+        env:
+          VERSION: ${{ steps.brouillon.outputs.version }}
+          TESTS: ${{ needs.tests.outputs.bilan }}
+          IMAGE: ${{ needs.build.outputs.nom }}:${{ needs.build.outputs.tag }}@${{ needs.build.outputs.digest }}
           DEPOT: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
         run: |
-          .github/scripts/image.sh copier "deploy/$APP/dev/kustomization.yaml" "deploy/$APP/prod/kustomization.yaml"
-          url="$(.github/scripts/pr.sh "$APP" prod "Même image qu'en dev, où elle est déployée et a passé le test de fumée (voir le run livrer).
-
-          **Valider la prod = relire et fusionner cette PR** (déploiement en 3 minutes environ, puis le workflow fumee vérifie la prod).")"
-          [ -z "$url" ] || echo "Validation de la prod : $url" >>"$GITHUB_STEP_SUMMARY"
-
-  fumee-prod:
-    name: fumée prod, après fusion de la PR
-    needs: [build, prod]
-    # Sauté au premier passage (la prod attend la fusion de sa PR) ; relancé par fumee (relancer.sh) à la fusion.
-    if: github.run_attempt > 1 && needs.prod.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    environment: # déploiement enregistré : page d'accueil du dépôt → Deployments → prod
-      name: prod
-      url: https://${{ env.APP }}.alson-lab.fr
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main # avec la PR prod fusionnée : le tag attendu
-          persist-credentials: false
-      - name: /health de prod répond la version validée
-        env:
-          TAG: ${{ needs.build.outputs.tag }}
-        run: |
-          read -r _ tag _ < <(.github/scripts/image.sh lire "deploy/$APP/prod/kustomization.yaml")
-          if [ "$tag" != "$TAG" ]; then
-            echo "::error title=Prod sans cette version::deploy/$APP/prod a $tag, pas $TAG : fusionnez la PR prod de ce run, la fumée se relance seule."
-            exit 1
-          fi
-          .github/scripts/fumee.sh app "$APP" prod
-          printf 'Prod vérifiée : https://%s.alson-lab.fr\n\nDev, vérifiée au premier passage (tentative 1) : https://%s-dev.alson-lab.fr\n' \
-            "$APP" "$APP" >>"$GITHUB_STEP_SUMMARY"
+          read -r r s e t <<<"$TESTS"
+          .github/scripts/resume.sh "Livraison en dev de $APP" \
+            "Version proposée|$VERSION en brouillon : pour la prod, https://github.com/$DEPOT/releases → modifier le numéro si besoin → Publish" \
+            "Tests|$r réussis, $s sautés, $e en échec (sur $t)" \
+            "Fumée dev|vérifiée, https://$APP-dev.alson-lab.fr" \
+            "Image|$IMAGE"

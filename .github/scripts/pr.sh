@@ -4,9 +4,9 @@
 # <tag> », puis ferme les PR de livraison plus anciennes du même environnement (remplacees.sh). Fichier inchangé
 # (image déjà en place, run relancé) : rien n'est ouvert, url vide, code 0. Imprime l'URL de la PR ; l'écrit aussi dans $GITHUB_OUTPUT
 # (url=…) quand il existe. Utilise gh et git (GH_TOKEN, DEPOT = propriétaire/dépôt).
-#   pr.sh <app> <env> <corps de la PR>
+#   pr.sh <app> <env> <corps de la PR> [suffixe du titre, ex. « (v1.4.1) »]
 set -euo pipefail
-app="$1" env="$2" corps="$3"
+app="$1" env="$2" corps="$3" suffixe="${4:+ $4}"
 fichier="deploy/$app/$env/kustomization.yaml"
 if git diff --quiet -- "$fichier"; then # déjà cette image : rien à proposer (url vide)
   echo "::notice title=Rien à livrer ($env)::$fichier a déjà cette image."
@@ -20,10 +20,13 @@ git config user.email "livraison-homelab@users.noreply.github.com"
 git switch -q -c "$branche"
 git commit -qm "$env: $app $tag" -- "$fichier" # ce seul fichier, rien d'autre du runner
 git push -q "https://x-access-token:${GH_TOKEN}@github.com/$DEPOT.git" "HEAD:refs/heads/$branche"
-url="$(gh pr create --head "$branche" --base main --title "$env: $app $tag" --body "Image : \`$nom:$tag@$digest\`.
+url="$(gh pr create --head "$branche" --base main --title "$env: $app $tag$suffixe" --body "Image : \`$nom:$tag@$digest\`.
 
 $corps")"
 echo "PR : $url" >&2
+# Étiquette « livraison » : ces PR restent hors des notes de version (.github/release.yml). Sans échec possible.
+gh label create livraison --color ededed --description "PR de livraison (workflows livrer, publier, promouvoir)" >/dev/null 2>&1 || true
+gh pr edit "$url" --add-label livraison >/dev/null 2>&1 || echo "::warning title=Étiquette livraison non posée::$url apparaîtra dans les notes de version." >&2
 .github/scripts/remplacees.sh "livraison/$app-$env-" "$branche" "$url" >&2
 [ -z "${GITHUB_OUTPUT:-}" ] || echo "url=$url" >>"$GITHUB_OUTPUT"
 echo "$url"

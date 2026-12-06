@@ -3,8 +3,8 @@
 # Échec = la version livrée ne tourne pas : voir Argo CD. /health de dev n'est joignable que si l'admin a déclaré
 # smoke: true pour l'app ; sinon le test de dev est sauté, sans échec. Lancement à la main : Actions → fumee → Run
 # workflow (tous les environnements). Désactiver : variable de dépôt HOMELAB_FUMEE = off.
-# PR « prod: » de livrer fusionnée : la fumée de prod est relancée dans le run livrer qui l'a ouverte (relancer.sh),
-# pour un seul graphe ; ce workflow ne la refait que si la relance est impossible.
+# PR « prod: » d'une release fusionnée : la fumée de prod est relancée dans le run publier qui l'a ouverte
+# (relancer.sh), pour un seul graphe ; ce workflow ne la refait que si la relance est impossible (promouvoir…).
 # Chaque vérification est un déploiement de l'environnement GitHub dev ou prod : page d'accueil du dépôt →
 # Deployments, la version active et l'historique de chaque environnement, avec le lien de l'app.
 name: fumee
@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: write # relance de la fumée prod dans le run livrer
+      actions: write # relance de la fumée prod dans le run publier
     outputs:
       liste: ${{ steps.cibles.outputs.liste }}
     steps:
@@ -41,7 +41,7 @@ jobs:
           if [ -n "$AVANT" ]; then l="$(.github/scripts/fumee.sh "$AVANT" "$GITHUB_SHA" --lister)"; else l="$(.github/scripts/fumee.sh tout --lister)"; fi
           # PR « dev: » fusionnée par livrer : il vérifie déjà dev dans son pipeline (et y enregistre le déploiement).
           case "$MESSAGE" in "dev: "*) l="$(grep -v ' dev$' <<<"$l" || true)" ;; esac
-          # PR « prod: » de livrer : fumée relancée dans son run (un seul graphe) ; sinon, faite ici.
+          # PR « prod: » de publier : fumée relancée dans son run (un seul graphe) ; sinon, faite ici.
           case "$MESSAGE" in "prod: "*) r="$(.github/scripts/relancer.sh "${MESSAGE%%$'\n'*}")"; [ -z "$r" ] || l="$(grep -vxF "$r" <<<"$l" || true)" ;; esac
           echo "liste=$(jq -cRn '[inputs | select(. != "") | split(" ") | {app: .[0], env: .[1]}]' <<<"$l")" >>"$GITHUB_OUTPUT"
 

@@ -44,7 +44,8 @@ Pour remplacer l'exemple par **votre** app, son image doit :
 2. Dans le nouveau dépôt : **Settings → Deploy keys → Add deploy key**, une fois par clé reçue, **sans** cocher « Allow
    write access ». Le homelab lit votre dépôt, il n'y écrit jamais.
 3. **Settings → Rules → Rulesets** sur `main` : PR obligatoire **sans approbation obligatoire** (elle bloquerait
-   la fusion automatique des PR « dev: » par **livrer** ; la prod se valide en fusionnant sa PR), pas de
+   la fusion automatique des PR « dev: » par **livrer** ; la prod se valide en publiant une version puis en fusionnant
+   sa PR), pas de
    suppression ni de force-push. Le check de la CI s'ajoute à l'étape 3, une fois qu'il a tourné une première fois.
 
 ## 2. Personnaliser
@@ -94,42 +95,57 @@ part en production sans autre geste.
 ## 5. Votre code : construire et livrer automatiquement
 
 Le dossier `app/` contient une petite app Python (une page, une route `/health`, ses tests, son `Dockerfile`). Le
-workflow **livrer** la mène jusqu'à la porte de la prod, en un seul pipeline (onglet Actions → livrer) :
+workflow **livrer** la mène en dev à chaque fusion ; la prod est un geste à part, la publication d'une version
+(onglet Actions → livrer, puis → publier) :
 
 ```text
 PR de code ── tests (workflow tests) ─► fusion
-  └─ livrer :  tests ─► build ──► dev ──► fumée dev ──► PR « prod: » ──► fumée prod
-                        image     PR « dev: »  /health répond   ouverte         (en attente)
-                        ghcr.io   fusionnée dès  « ok sha-… »      │                ▲
-                                  que les checks                   └─ vous la relisez et la fusionnez : c'est la
-                                  sont verts                          validation de la prod ─► prod, et la fumée prod
-                                                                      se relance dans ce même run
+  └─ livrer :  tests ─► build ─► dev ─► fumée dev ─► version proposée          → vert = dev livrée et vérifiée
+                        image    PR « dev: »  /health    brouillon de release v1.4.1
+                        ghcr.io  fusionnée    « ok sha-… » (numéro +1 sur la correction)
+                                 sur checks verts
+quand dev vous convient : Releases → le brouillon → numéro à changer si besoin (v1.5.0…) → Publish
+  └─ publier : vérification ─► PR « prod: … (v1.4.1) » ─► fumée prod
+               image de dev,   vous la relisez et la      relancée dans ce run à la fusion ;
+               fumée dev OK    fusionnez = validation     statut « prod » vert, « En prod depuis le … »
 ```
 
 - **Dev en continu** : chaque fusion de code arrive en dev sans geste. La PR « dev: » est fusionnée par le workflow
-  seulement si ses checks sont verts (`homelab / verifier` valide `deploy/` avant qu'Argo CD ne le lise).
+  seulement si ses checks sont verts (`homelab / verifier` valide `deploy/` avant qu'Argo CD ne le lise). Le run
+  **livrer** s'arrête là : vert, il dit « dev livrée et vérifiée », rien de plus.
 - **Tests avant la fusion** : le workflow **tests** joue les tests de l'app sur chaque PR qui touche `app/` (check
   `tests / app`). Ne le rendez pas obligatoire : il ne tourne pas sur les autres PR, qui resteraient bloquées.
-- **Prod sur validation** : la PR « prod: » (même image, même digest) n'est ouverte que si la fumée de dev a
-  **vérifié** la nouvelle version. Sans `smoke: true` (étape 5 ci-dessous), dev n'est pas vérifiable : **livrer**
-  s'arrête après la dev avec l'avertissement « Prod non proposée » ; vérifiez dev, puis **promouvoir**. La fusionner,
-  c'est valider ; la trace reste dans Git (qui, quand, quel diff), et `git revert` la défait.
-- Un échec (test, check, déploiement, fumée) arrête le pipeline au rouge : rien n'est proposé pour la prod. Si la
-  fumée de dev échoue, la PR « dev: » est déjà fusionnée : dev garde cette version ; corrigez par une nouvelle
-  livraison, ou `git revert` de la PR « dev: ».
+- **La prod par version** : **livrer** tient à jour un **brouillon de release** (onglet **Releases**) qui vise le
+  commit vérifié en dev, avec les notes (PR fusionnées depuis la dernière version) et un numéro proposé : dernière
+  version + 1 sur la correction (`v1.4.0` → `v1.4.1`), `v1.0.0` la première fois. Changez-le avant de publier si la
+  version le mérite : `v1.5.0` pour une fonctionnalité, `v2.0.0` pour une rupture (version sémantique). Tout ce qui
+  part en dev n'a pas à partir en prod : publiez quand dev vous convient, une version peut regrouper plusieurs
+  fusions.
+- **Publier** le brouillon lance **publier** : il vérifie que l'image de cette version est celle qui tourne en dev et
+  a passé sa fumée (sinon la release redevient brouillon, son tag est supprimé, et le run dit pourquoi), puis ouvre la
+  PR « prod: <app> sha-… (v1.4.1) », même image, même digest. **La fusionner, c'est valider la prod** ; la trace reste
+  dans Git, et `git revert` la défait. En attendant : statut « prod » jaune sur le commit de la version, et « ⏳ Prod :
+  à valider » en tête de ses notes ; après la fusion, la fumée prod se relance dans le run **publier**, qui devient
+  vert de bout en bout, statut vert et « ✅ En prod depuis le … ». La version est aussi un second nom de l'image sur
+  ghcr.io (`<app>:v1.4.1`, même digest) ; `deploy/` garde `sha-…@digest`.
+- Sans `smoke: true` (étape 5 ci-dessous), dev n'est pas vérifiable : **livrer** ne propose aucune version
+  (avertissement « Prod non proposée ») ; vérifiez dev, puis **promouvoir**. Un échec (test, check, déploiement,
+  fumée) arrête le pipeline au rouge. Si la fumée de dev échoue, la PR « dev: » est déjà fusionnée : dev garde cette
+  version ; corrigez par une nouvelle livraison, ou `git revert` de la PR « dev: ».
 - **Relancer une livraison** : **Re-run** du run, ou **Actions → livrer → Run workflow**. L'image d'un commit déjà
   poussée est reprise telle quelle (même digest), jamais reconstruite ; si elle est déjà en place, rien n'est
   rouvert. Les livraisons passent une à la fois, dans l'ordre des fusions.
-- **promouvoir** (Actions → Run workflow) ouvre à la main la PR « prod: » de ce qui est en dev ; **fumee** vérifie
-  `/health` après chaque fusion dans `deploy/<app>/dev`, `prod` ou `base`, y compris un changement fait à la main
-  (pas les PR « dev: » de **livrer**, déjà vérifiées par lui).
-- **Voir où en est chaque environnement** : page d'accueil du dépôt → **Deployments** (colonne de droite). Chaque
-  fumée y enregistre un déploiement de l'environnement GitHub `dev` ou `prod`, réussi ou en échec (un test sauté
-  compte comme réussi) : version active, historique, lien de l'app et du run. Le graphe d'un run (Actions → livrer)
-  montre toute la livraison, avec dessous le bilan des tests (réussis, sautés, en échec) et les liens de dev et prod : « fumée prod » y reste sautée jusqu'à la fusion de la PR prod, puis **fumee** la relance
-  dans ce même run (tentative 2, possible 30 jours ; au-delà, **fumee** fait le test dans son propre run). N'ajoutez pas
-  d'approbation obligatoire à ces environnements : valider la prod, c'est fusionner sa PR, et une règle bloquerait
-  la fumée.
+- **promouvoir** (Actions → Run workflow), hors release : sans version, la PR « prod: » de ce qui est en dev ; avec une
+  version publiée (`v1.4.0`), la PR qui la remet en prod (**retour arrière**). **fumee** vérifie `/health` après chaque
+  fusion dans `deploy/<app>/dev`, `prod` ou `base`, y compris un changement fait à la main (pas les PR « dev: » de
+  **livrer**, ni les PR prod de **publier**, vérifiées dans leur propre run).
+- **Voir où en est chaque environnement** : page d'accueil du dépôt → **Deployments** (colonne de droite) et
+  **Releases**. Chaque fumée enregistre un déploiement de l'environnement GitHub `dev` ou `prod`, réussi ou en échec
+  (un test sauté compte comme réussi) : version active, historique, lien de l'app et du run. Sous le graphe de chaque
+  run, un seul résumé dans l'ordre de lecture : ce qu'il y a à faire (version à publier, PR prod à fusionner), le
+  bilan des tests (réussis, sautés, en échec), les fumées avec leurs liens, l'image. La relance de la fumée prod est
+  possible 30 jours ; au-delà, **fumee** fait le test dans son propre run. N'ajoutez pas d'approbation obligatoire à
+  ces environnements : valider la prod, c'est fusionner sa PR, et une règle bloquerait la fumée.
 
 > **Simplification pour la prise en main, pas la cible.** Ici le code et le déploiement partagent un dépôt. En cible,
 > le code vit dans son propre dépôt, avec `app/` et `livrer.yml`, et ouvre ses PR sur ce dépôt-ci (même GitHub
@@ -159,7 +175,7 @@ fusionnez-la, puis **Actions → promouvoir** pour la prod (sa PR, sans CI non p
 **Première livraison de votre code.**
 
 1. Changez `app/` (par exemple le message de `main.py`), PR, fusion : le workflow **livrer** tourne (onglet
-   Actions) : build, PR « dev: … » fusionnée seule, fumée de dev, puis PR « prod: … ».
+   Actions) : tests, build, PR « dev: … » fusionnée seule, fumée de dev, puis brouillon de release.
 2. La première fois seulement, choisissez la visibilité de l'image, privée à sa création sur ghcr.io. Une image
    contient votre code (en clair pour Python ou Node) :
    - **code public** (dépôt public) : passez-la en publique, votre profil ou organisation → **Packages** → `<app>` →
@@ -171,11 +187,12 @@ fusionnez-la, puis **Actions → promouvoir** pour la prod (sa PR, sans CI non p
    avec l'image privée : une fois la visibilité réglée (ou le jeton fusionné), relancez-le (**Re-run**) ; l'image
    est reprise, pas reconstruite.
 3. Une fois **livrer** vert, la page de `https://<app>-dev.alson-lab.fr` affiche la nouvelle version.
-4. Validé en dev : relisez et fusionnez la PR « prod: … » ; la fumée de prod se relance dans le run **livrer**, qui
+4. Validé en dev : **Releases** → le brouillon (`v1.0.0` la première fois) → **Publish release**. Le run **publier**
+   ouvre la PR « prod: … (v1.0.0) » : relisez-la et fusionnez-la ; la fumée de prod se relance dans ce run, qui
    devient vert de bout en bout.
 5. La fumée attend `ok sha-…` sur `/health`. En prod (app publique), elle tourne d'office. En dev, demandez à
    l'admin `smoke: true` pour votre app (ouvre `/health` seul, sans connexion) ; sans cela, la fumée de dev est
-   sautée et **livrer** ne propose pas la prod (passez par **promouvoir** après avoir vérifié dev). En prod, elle
+   sautée et **livrer** ne propose aucune version (passez par **promouvoir** après avoir vérifié dev). En prod, elle
    n'est sautée que pour une app protégée par Access. Pour couper **fumee** : variable de dépôt `HOMELAB_FUMEE` =
    `off` (à retirer dès que votre app a son `/health`).
 
@@ -188,8 +205,8 @@ retirez la ConfigMap de la page nginx : [déployer votre propre application](htt
 | Je veux | Je fais |
 |---|---|
 | Une nouvelle version en dev | Fusionner un changement de `app/` : **livrer** l'amène en dev (à la main, `newTag` **et** `digest` dans `deploy/<app>/dev/kustomization.yaml`, seulement pour une image construite ailleurs) |
-| La même version en prod | Fusionner la PR « prod: … » ouverte par **livrer** (ou **Actions → promouvoir → Run workflow**) : elle recopie **les mêmes** `newTag` et `digest` dans `prod/` |
-| Revenir en arrière | `git revert` de la PR, fusion |
+| La même version en prod | **Releases** → publier le brouillon (numéro modifiable), puis fusionner la PR « prod: … (vX.Y.Z) » de **publier** : elle recopie **les mêmes** `newTag` et `digest` dans `prod/` (hors release : **Actions → promouvoir**) |
+| Revenir en arrière | `git revert` de la PR, fusion ; ou **Actions → promouvoir** avec une version publiée (`v1.4.0`) |
 | Changer la structure (port, variable) | D'abord un patch dans `dev/`, puis dans `base/` une fois validé : `base/` part dans les deux clusters |
 | Comprendre un refus | Le message du check ou d'Argo CD, puis la [table des règles](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#les-règles) |
 
@@ -199,7 +216,7 @@ L'image s'écrit toujours avec son **digest** (`nom:tag@sha256:…`) : sans lui,
 ## Pour aller plus loin
 
 - **[Usage courant](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md)** : comment ça marche,
-  livrer une version, la livraison automatique (livrer, promouvoir, fumee, Deployments), la CI, passer en prod, vos accès, `kubectl` en lecture sur dev, secrets (SealedSecret).
+  livrer une version, la livraison automatique (livrer, publier, promouvoir, fumee, Releases, Deployments), la CI, passer en prod, vos accès, `kubectl` en lecture sur dev, secrets (SealedSecret).
 - **[Référence](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md)** : règles et messages de
   refus, quotas, réseau, dépannage, et ce que le homelab ne garantit pas (à lire avant d'y mettre quoi que ce soit
   d'important).
