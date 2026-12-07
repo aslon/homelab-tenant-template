@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Change l'image d'un environnement dans deploy/<app>/<env>/kustomization.yaml (bloc images:, une seule image), sans
-# toucher au reste du fichier ni aux commentaires. Utilisé par les workflows livrer.yml et promouvoir.yml.
+# toucher au reste du fichier ni aux commentaires. Utilisé par les workflows livrer.yml, publier.yml et promouvoir.yml.
 #   image.sh fixer  <kustomization.yaml> <newName> <newTag> <sha256:…>
 #   image.sh copier <kustomization.yaml source> <kustomization.yaml cible>   (même image : promotion dev → prod)
 #   image.sh lire   <kustomization.yaml>                                      (affiche « newName newTag digest »)

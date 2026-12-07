@@ -2,7 +2,8 @@
 #   tests (de l'app, sur le code fusionné)
 #   → build (image linux/amd64 sur ghcr.io)
 #   → dev (PR « dev: » ouverte puis fusionnée dès que homelab / verifier est vert : déploiement continu en dev)
-#   → fumée dev (/health répond « ok <tag> » ; déploiement de l'environnement GitHub dev, voir Deployments)
+#   → fumée dev (/health répond « ok <tag> » ; déploiement de l'environnement GitHub dev, voir Deployments ; réussie,
+#     elle pose le statut « dev » vert sur le commit : la preuve que publier lira)
 #   → version proposée : le brouillon de release (Releases) vise ce commit, numéro = dernière version + 1 sur la
 #     correction, modifiable à la main. Run vert = dev livrée et vérifiée, rien d'autre.
 # La prod est un geste à part : publier le brouillon (Releases → Publish) lance le workflow publier (vérification, PR
@@ -12,7 +13,8 @@
 # Simplification pour la prise en main : en cible, le code et le build vivent dans un dépôt de code à part (README).
 # Identifiant : la GitHub App de l'équipe (variable HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY). Sans App,
 # GITHUB_TOKEN ouvre la PR dev mais GitHub n'y lance aucune CI : le pipeline s'arrête là (fermez et rouvrez la PR,
-# fusionnez-la). Dev n'est alors pas vérifié, aucune version n'est proposée : la prod passe par Actions → promouvoir.
+# fusionnez-la : le workflow fumee vérifie alors dev). Aucune version n'est proposée : la prod passe par Actions →
+# promouvoir. Se lance depuis main seulement ; un run plus ancien que ce qui tourne en dev est refusé (recul.sh).
 name: livrer
 on:
   push:
@@ -21,6 +23,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash # bash -eo pipefail : un tube en échec arrête l'étape
 concurrency:
   group: livrer
   cancel-in-progress: false # une livraison à la fois ; une en attente remplacée par une plus récente est annulée
@@ -37,6 +42,13 @@ jobs:
     outputs:
       bilan: ${{ steps.tests.outputs.bilan }}
     steps:
+      - name: Depuis main seulement
+        if: github.ref != 'refs/heads/main'
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          echo "::error title=livrer se lance depuis main::lancé depuis « $REF » : le code livré passe par main. Fusionnez d'abord votre PR, puis relancez depuis main."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -108,6 +120,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main # l'état courant de deploy/, pas celui du commit qui a lancé le build
+          fetch-depth: 0 # historique complet : recul.sh compare le commit à livrer à celui qui tourne en dev
           persist-credentials: false
       - name: Jeton de la GitHub App
         id: app
@@ -127,6 +140,7 @@ jobs:
           TAG: ${{ needs.build.outputs.tag }}
           DIGEST: ${{ needs.build.outputs.digest }}
         run: |
+          .github/scripts/recul.sh "deploy/$APP/dev/kustomization.yaml" "$GITHUB_SHA"
           .github/scripts/image.sh fixer "deploy/$APP/dev/kustomization.yaml" "$NOM" "$TAG" "$DIGEST"
           .github/scripts/pr.sh "$APP" dev "Construite depuis ${GITHUB_SHA::12} par le workflow livrer, qui la fusionne dès que les checks sont verts."
       - name: Sans GitHub App, arrêt ici
@@ -147,6 +161,9 @@ jobs:
     if: needs.dev.outputs.avec_app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write # statut « dev » du commit : la preuve que publier lit
     environment: # déploiement enregistré : page d'accueil du dépôt → Deployments → dev
       name: dev
       url: https://${{ env.APP }}-dev.alson-lab.fr
@@ -169,6 +186,13 @@ jobs:
           else
             echo "verifie=true" >>"$GITHUB_OUTPUT"
           fi
+      - name: Statut « dev » du commit (vert seulement si la fumée a répondu)
+        if: always() && steps.fumee.outputs.verifie != 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ETAT: ${{ steps.fumee.outputs.verifie == 'true' && 'verifiee' || 'echec' }}
+        run: .github/scripts/etat-dev.sh "$ETAT" "$GITHUB_SHA" "https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
 
   version:
     name: version proposée (brouillon)

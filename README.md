@@ -130,7 +130,8 @@ quand dev vous convient : Releases → le brouillon → numéro à changer si be
   PR « prod: <app> sha-… (v1.4.1) », même image, même digest. **La fusionner, c'est valider la prod** ; la trace reste
   dans Git, et `git revert` la défait. En attendant : statut « prod » jaune sur le commit de la version, et « ⏳ Prod :
   à valider » en tête de ses notes ; après la fusion, la fumée prod se relance dans le run **publier**, qui devient
-  vert de bout en bout, statut vert et « ✅ En prod depuis le … ». Le badge **Latest** des Releases (colonne de droite
+  vert de bout en bout, statut vert et « ✅ En prod depuis le … » ; le résultat de la fumée (réussie ou en échec) est
+  aussi commenté sur la PR prod. Le badge **Latest** des Releases (colonne de droite
   du dépôt) suit la prod : il passe à la nouvelle version une fois sa fumée prod réussie, pas à la publication.
   Après un `git revert` ou un **promouvoir**, l'état affiché dans **Releases** (✅, Latest) peut rester sur la version
   défaite : **Deployments → prod** fait foi. Pour une app `access: true`, la fumée prod est sautée et ✅ veut dire
@@ -142,12 +143,12 @@ quand dev vous convient : Releases → le brouillon → numéro à changer si be
   version ; corrigez par une nouvelle livraison, ou `git revert` de la PR « dev: ».
 - **Relancer une livraison** : **Re-run** du run, ou **Actions → livrer → Run workflow**. L'image d'un commit déjà
   poussée est reprise telle quelle (même digest), jamais reconstruite ; si elle est déjà en place, rien n'est
-  rouvert. Les livraisons passent une à la fois ; une livraison en attente remplacée par une plus récente est annulée
+  rouvert. **livrer** se lance depuis `main` seulement, et refuse un run plus ancien que ce qui tourne en dev. Les livraisons passent une à la fois ; une livraison en attente remplacée par une plus récente est annulée
   (run gris, normal : la suivante livre un code plus récent). Même chose pour **publier**.
 - **promouvoir** (Actions → Run workflow), hors release : sans version, la PR « prod: » de ce qui est en dev ; avec une
   version publiée (`v1.4.0`), la PR qui la remet en prod (**retour arrière**). **fumee** vérifie `/health` après chaque
-  fusion dans `deploy/<app>/dev`, `prod` ou `base`, y compris un changement fait à la main (pas les PR « dev: » de
-  **livrer**, ni les PR prod de **publier**, vérifiées dans leur propre run).
+  fusion dans `deploy/<app>/dev`, `prod` ou `base`, y compris un changement fait à la main (sauf ce que le run
+  **livrer** en cours ou le run **publier** de la version vérifie déjà).
 - **Voir où en est chaque environnement** : page d'accueil du dépôt → **Deployments** (colonne de droite) et
   **Releases**. Chaque fumée enregistre un déploiement de l'environnement GitHub `dev` ou `prod`, réussi ou en échec
   (un test sauté compte comme réussi) : version active, historique, lien de l'app et du run. Sous le graphe de chaque
@@ -179,8 +180,8 @@ ouverte par le jeton par défaut des workflows, et le check `homelab / verifier`
 
 Sans App (avec « Allow GitHub Actions to create and approve pull requests » coché dans **Settings → Actions →
 General**), la livraison s'arrête à la PR « dev: » : fermez-la puis rouvrez-la pour lancer la CI, et fusionnez-la.
-Dev n'est alors vérifié par aucune fumée, aucune version n'est proposée et une release publiée est refusée : la prod
-passe seulement par **Actions → promouvoir** (fermez et rouvrez aussi sa PR).
+**fumee** vérifie alors dev, mais aucune version n'est proposée et une release publiée est refusée : la prod passe
+seulement par **Actions → promouvoir** (fermez et rouvrez aussi sa PR).
 
 **Première livraison de votre code.**
 
