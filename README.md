@@ -22,7 +22,6 @@ Tout n'est pas obligatoire. Ce que vous risquez en sautant un geste :
 | Étapes 1 à 3 : dépôt, clés, `init.sh`, première PR | **Obligatoire** | Rien n'est déployé |
 | Étape 3 : protéger `main` (avec un compte GitHub gratuit : sur un dépôt public seulement) | **Recommandé** | Une poussée ou une fusion sans relecture ni vérification part en production |
 | Étape 4 : visibilité de l'image | **Obligatoire** pour livrer votre code | Le cluster ne peut pas télécharger l'image |
-| Étape 4 : test automatique de dev | **Recommandé** | Dev n'est pas vérifiée et aucune version n'est proposée : la prod se fait à la main |
 | Étape 4 : GitHub App | **Recommandé** | Chaque PR de livraison est à rouvrir et à fusionner à la main |
 | Étape 6 : production | Quand vous êtes prêts | Votre app reste en dev, visible de votre équipe seulement |
 | `kubectl` sur votre poste | Facultatif | Rien : le check de la PR fait la même vérification |
@@ -36,20 +35,47 @@ Tout n'est pas obligatoire. Ce que vous risquez en sautant un geste :
 
 ## Avant de commencer
 
-**Vous donnez à l'admin du homelab :**
+**Envoyez cette demande à l'admin du homelab**, par message : copiez le bloc, remplacez les valeurs d'exemple.
 
-- un **nom d'équipe** (minuscules et chiffres, par exemple `monequipe`) et le nom de votre **app** (par exemple
-  `hello`) ;
-- le compte GitHub de chaque membre ;
-- l'adresse de votre futur dépôt, `git@github.com:<vous>/<équipe>-deploy.git` (vous le créez à l'étape 1).
+```yaml
+equipe: monequipe             # minuscules et chiffres, sans tiret
+app: hello                    # minuscules, chiffres, tirets
+depot: git@github.com:<vous>/monequipe-deploy.git   # <équipe>-deploy ; vous le créez à l'étape 1
+depot_public: oui             # non = dépôt privé (voir l'étape 1 avant de choisir)
+image_publique: oui           # non = image privée (étape 4)
+membres:                      # le compte GitHub de chaque membre
+  - alice
+prod_ouverte_a_tous: oui      # non = réservée à votre équipe, connexion exigée
+besoins_particuliers: aucun   # sinon, décrivez-les (voir le tableau)
+```
 
-Demandez-lui aussi le **test automatique de dev** (`smoke: true`) : il sert à l'étape 4.
+Chaque app dispose d'office de ceci, en dev comme en prod :
+
+| | D'office |
+|---|---|
+| Processeur | 2 cœurs réservés, 4 au maximum |
+| Mémoire | 2 Gi réservés, 4 Gi au maximum |
+| Conteneurs (pods) | 20 |
+| Stockage | 5 volumes de 10 Gi au plus, 20 Gi en tout |
+| Sorties vers Internet | ports 80 et 443 |
+| Images | `docker.io`, `ghcr.io`, `quay.io`, `registry.k8s.io`, `rg.fr-par.scw.cloud` |
+
+L'app d'exemple n'en utilise qu'une fraction. S'il vous faut plus, ou autre chose, écrivez-le dans
+`besoins_particuliers` : l'admin vous répond avant de créer l'équipe.
 
 **Vous recevez :**
 
 - deux **clés de déploiement**, une par cluster (étape 1) ;
 - deux certificats, `sealing-dev.pem` et `sealing-prod.pem` : gardez-les, ils serviront à chiffrer vos secrets ;
-- vos adresses : `https://<app>-dev.alson-lab.fr` et `https://argocd-dev.alson-lab.fr`.
+- vos adresses : `https://<app>-dev.alson-lab.fr` (dev), `https://<app>.alson-lab.fr` (prod) et
+  `https://argocd-dev.alson-lab.fr` ;
+- un fichier `homelab-dev-<équipe>.yaml`, facultatif : il sert à lire l'état de vos apps de dev en ligne de commande.
+
+**C'est la seule demande à faire.** L'admin ouvre dev et la prod en une fois, avec le test automatique de dev.
+Ensuite, vous êtes autonomes.
+
+**Une autre app ?** Un dépôt porte une seule app. Refaites une demande : même formulaire, mêmes membres, et un
+nouveau dépôt créé depuis ce modèle.
 
 Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux).
 
@@ -149,14 +175,10 @@ GitHub peut vous envoyer un courriel pour chacun de ces échecs : ignorez-les.
 ## 4. Préparer la livraison automatique (une fois)
 
 Le dossier `app/` contient une petite app Python : une page, une adresse `/health`, ses tests, son `Dockerfile`. À
-partir d'ici, le workflow **livrer** la construit et la met en dev à chaque fusion. Trois réglages, une seule fois.
+partir d'ici, le workflow **livrer** la construit et la met en dev à chaque fusion. Deux réglages, une seule fois.
 
-### Le test automatique de dev
-
-**Recommandé.** Vérifiez auprès de l'admin que `smoke: true` est activé pour votre app : il laisse **livrer**
-interroger `/health` en dev sans connexion. Sans lui, la livraison en dev marche, mais dev n'est pas vérifiée et
-aucune version n'est proposée (avertissement « Version non proposée ») : vous vérifiez dev vous-même, puis la prod
-passe par **Actions → promouvoir**.
+L'admin a déjà activé le test automatique de dev (`smoke: true`) : **livrer** peut vérifier que dev répond, sans
+connexion.
 
 ### La visibilité de l'image
 
@@ -210,10 +232,10 @@ Une fois la cause corrigée : **Re-run all jobs**.
 
 ## 6. Mettre en production
 
-**La première fois, demandez la mise en production à l'admin**, et attendez son message : il ouvre votre adresse
-publique, `https://<app>.alson-lab.fr`. Elle affiche d'abord la page d'exemple.
+Votre adresse de prod, `https://<app>.alson-lab.fr`, est ouverte depuis votre arrivée : rien à demander. Elle
+affiche la page d'exemple tant que vous n'avez publié aucune version.
 
-Ensuite, chaque fois que dev vous convient :
+Chaque fois que dev vous convient :
 
 1. Ouvrez le dernier run **livrer** vert. En haut de son résumé, suivez le lien **Mettre en prod** : le formulaire de
    la version s'ouvre, avec un numéro proposé (`v1.0.0` la première fois).
