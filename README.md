@@ -11,6 +11,18 @@ Trois jalons, dans l'ordre :
 
 Comptez une demi-heure pour le premier jalon, hors attente de l'admin.
 
+Tout n'est pas obligatoire. Ce que vous risquez en sautant un geste :
+
+| Geste | | Sans lui |
+|---|---|---|
+| Étapes 1 à 3 : dépôt, clés, `init.sh`, première PR | **Obligatoire** | Rien n'est déployé |
+| Étape 3 : protéger `main` | **Recommandé** | Une poussée ou une fusion sans relecture ni vérification part en production |
+| Étape 4 : visibilité de l'image | **Obligatoire** pour livrer votre code | Le cluster ne peut pas télécharger l'image |
+| Étape 4 : test automatique de dev | **Recommandé** | Dev n'est pas vérifiée et aucune version n'est proposée : la prod se fait à la main |
+| Étape 4 : GitHub App | **Recommandé** | Chaque PR de livraison est à rouvrir et à fusionner à la main |
+| Étape 6 : production | Quand vous êtes prêts | Votre app reste en dev, visible de votre équipe seulement |
+| `kubectl` sur votre poste | Facultatif | Rien : le check de la PR fait la même vérification |
+
 > **Fusionner sur `main`, c'est déployer.** Dev et prod sont deux dossiers, pas deux branches : le cluster dev lit
 > `deploy/<app>/dev/`, le cluster prod lit `deploy/<app>/prod/`. Une branche sert seulement à préparer une PR.
 
@@ -42,9 +54,9 @@ Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux).
 1. **Créer le dépôt.** En haut de cette page : **Use this template → Create a new repository**. Nom :
    `<équipe>-deploy`. Visibilité : **Public**.
 
-   Dépôt privé : seulement avec un plan GitHub payant (Pro, Team ou Enterprise). Sur GitHub Free, un dépôt privé
-   accepte la protection de `main` (étape 3) mais ne l'applique pas : une fusion sans PR ni vérification partirait
-   en production.
+   Un dépôt **public** applique la protection de `main` (étape 3), même avec un compte GitHub gratuit. Un dépôt
+   **privé** ne l'applique qu'avec un plan payant (Pro, Team ou Enterprise) : en gratuit, il accepte la règle mais
+   ne la fait pas respecter, et une fusion sans PR ni vérification partirait en production.
 2. **Donner au homelab le droit de lire le dépôt.** Dans le nouveau dépôt : **Settings → Deploy keys → Add deploy
    key**. Collez la première clé reçue, laissez « Allow write access » **décoché**, validez. Recommencez avec la
    seconde.
@@ -76,8 +88,9 @@ git push -u origin premiere-livraison
 1. **Ouvrez une PR** vers `main`. En moins d'une minute, le check **homelab / verifier** dit `OK <app>/dev` et
    `OK <app>/prod`. S'il dit `REFUS … : <message>`, voir la
    [table des règles](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#les-règles).
-2. **Protégez `main`, une fois, avant de fusionner.** `main` est ce qui tourne : cette règle est votre seul contrôle
-   avant la production, et le homelab ne la vérifie pas.
+2. **Protégez `main`, une fois, avant de fusionner** (recommandé). `main` est ce qui tourne : cette règle est votre
+   seul contrôle avant la production. Le homelab ne l'exige pas et ne la vérifie pas : sans elle, tout continue de
+   marcher, mais rien n'arrête une erreur.
 
    **Settings → Rules → Rulesets → New ruleset → New branch ruleset**, puis :
 
@@ -133,14 +146,15 @@ partir d'ici, le workflow **livrer** la construit et la met en dev à chaque fus
 
 ### Le test automatique de dev
 
-Vérifiez auprès de l'admin que `smoke: true` est activé pour votre app : il laisse **livrer** interroger `/health` en
-dev sans connexion. Sans lui, dev n'est pas vérifiable et aucune version n'est proposée pour la prod (avertissement
-« Version non proposée »).
+**Recommandé.** Vérifiez auprès de l'admin que `smoke: true` est activé pour votre app : il laisse **livrer**
+interroger `/health` en dev sans connexion. Sans lui, la livraison en dev marche, mais dev n'est pas vérifiée et
+aucune version n'est proposée (avertissement « Version non proposée ») : vous vérifiez dev vous-même, puis la prod
+passe par **Actions → promouvoir**.
 
 ### La visibilité de l'image
 
-Le run **livrer** de l'étape 3 a déjà construit une première image. Elle est **privée** à sa création : le cluster ne
-peut pas la télécharger. Une image contient votre code (en clair pour Python ou Node). Choisissez :
+**Obligatoire.** Le run **livrer** de l'étape 3 a déjà construit une première image. Elle est **privée** à sa
+création : le cluster ne peut pas la télécharger. Une image contient votre code (en clair pour Python ou Node). Choisissez :
 
 - **code public** (dépôt public) : votre profil ou organisation → **Packages** → `<app>` → **Package settings →
   Change visibility → Public** ;
@@ -152,8 +166,9 @@ l'étape 5, puis relancez ce run (**Re-run all jobs**).
 
 ### La GitHub App
 
-Les PR de livraison doivent être ouvertes par une GitHub App : GitHub ne lance aucune vérification sur une PR ouverte
-par le jeton par défaut des workflows, et le check `homelab / verifier` ne tournerait pas.
+**Recommandé.** Avec une GitHub App, les PR de livraison s'ouvrent et se fusionnent toutes seules. Sans elle, GitHub
+ne lance aucune vérification sur une PR ouverte par le jeton par défaut des workflows : le check
+`homelab / verifier` ne tourne pas, et chaque livraison s'arrête là.
 
 1. **Settings → Developer settings → GitHub Apps → New GitHub App**, sur le compte ou l'organisation qui possède ce
    dépôt : nom `<équipe>-livraison` (unique sur GitHub, ajoutez un suffixe si besoin), Homepage URL = l'adresse de ce
@@ -169,8 +184,9 @@ par le jeton par défaut des workflows, et le check `homelab / verifier` ne tour
    `gh secret set HOMELAB_APP_PRIVATE_KEY < ~/Downloads/<équipe>-livraison.<date>.private-key.pem`. Puis supprimez
    le `.pem`.
 
-Sans App, la livraison reste possible, avec des gestes à la main :
-[détail](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#construire-et-livrer-avec-github-actions).
+Sans App, la livraison reste possible : vous fermez puis rouvrez chaque PR de livraison pour lancer sa
+vérification, vous la fusionnez, et la prod passe par **Actions → promouvoir**
+([détail](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#construire-et-livrer-avec-github-actions)).
 
 ## 5. Première livraison de votre code
 
