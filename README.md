@@ -1,69 +1,71 @@
 # Dépôt de déploiement d'une équipe du homelab
 
-Ce dépôt décrit **ce qui tourne** pour votre équipe sur le homelab : une page « Bonjour depuis le homelab » en dev,
-puis en prod. Argo CD lit `deploy/<app>/dev/` et `deploy/<app>/prod/` sur `main` : une fusion sur `main` **déploie**,
-sans autre geste. Pour la prise en main, `app/` contient aussi une petite app et sa chaîne de build (étape 5).
+Ce dépôt décrit **ce qui tourne** pour votre équipe sur le homelab. Vous le copiez, vous le personnalisez, et une page
+d'exemple est en ligne. Ensuite, votre propre code est livré tout seul à chaque fusion.
 
-En 15 minutes : votre page en ligne sur `https://<app>-dev.alson-lab.fr`, chaque PR vérifiée contre les règles réelles
-des clusters.
+Trois jalons, dans l'ordre :
 
-> **Dev et prod sont deux dossiers, pas deux branches.** Tout est sur `main`. Le cluster dev lit `deploy/<app>/dev/`,
-> le cluster prod lit `deploy/<app>/prod/`, et les deux lisent `deploy/<app>/base/`. Pour livrer, une PR change
-> l'image dans `dev/`, puis, la version validée, une autre PR recopie la même image dans `prod/`. Chaque fusion
-> déploie. Une branche sert seulement à préparer une PR : elle n'est jamais déployée, et il n'y a ni branche `dev`
-> ni branche `prod`.
+1. **La page d'exemple en dev** (étapes 1 à 3), sur `https://<app>-dev.alson-lab.fr`.
+2. **Votre code livré en dev tout seul** (étapes 4 et 5).
+3. **La production** (étape 6), sur `https://<app>.alson-lab.fr`.
+
+Comptez une demi-heure pour le premier jalon, hors attente de l'admin.
+
+> **Fusionner sur `main`, c'est déployer.** Dev et prod sont deux dossiers, pas deux branches : le cluster dev lit
+> `deploy/<app>/dev/`, le cluster prod lit `deploy/<app>/prod/`. Une branche sert seulement à préparer une PR.
 
 **Lisez d'abord la [vue d'ensemble](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/vue-ensemble.md)**
-(5 minutes) : à quoi sert le homelab, dev et prod, la sécurité, vos données, et les prérequis.
+(5 minutes). Un mot inconnu ? Voir le
+[glossaire](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/vue-ensemble.md#glossaire).
 
 ## Avant de commencer
 
-L'admin du homelab vous a remis :
+**Vous donnez à l'admin du homelab :**
 
-- votre **nom d'équipe** (minuscules et chiffres, par exemple `monequipe`) et le nom de votre **app** ;
-- deux **clés de déploiement**, une par cluster ;
-- l'accès à `https://argocd-dev.alson-lab.fr` (connexion « Authentik » avec votre compte GitHub).
+- un **nom d'équipe** (minuscules et chiffres, par exemple `monequipe`) et le nom de votre **app** (par exemple
+  `hello`) ;
+- le compte GitHub de chaque membre ;
+- l'adresse de votre futur dépôt, `git@github.com:<vous>/<équipe>-deploy.git` (vous le créez à l'étape 1).
 
-Sur votre poste : `git`, `bash`, `perl` (présents sur macOS et Linux), et `kubectl` pour vérifier un rendu.
+Demandez-lui aussi le **test automatique de dev** (`smoke: true`) : il sert à l'étape 4.
 
-Pour remplacer l'exemple par **votre** app, son image doit :
+**Vous recevez :**
 
-- tourner **sans root** et écouter sur un **port supérieur à 1024** (les images « unprivileged » le font déjà) ;
-- être construite pour `linux/amd64` et publiée sur `ghcr.io`, `docker.io`, `quay.io`, `registry.k8s.io` ou
-  `rg.fr-par.scw.cloud` ;
-- être désignée par son **digest** (`sha256:…`), que votre CI affiche à la poussée ;
-- être **publique** pour ce premier essai : elle contient votre code (en clair pour Python ou Node) ; une image
-  privée demande un jeton scellé (guide d'usage du kit, « Image publique ou privée »).
+- deux **clés de déploiement**, une par cluster (étape 1) ;
+- deux certificats, `sealing-dev.pem` et `sealing-prod.pem` : gardez-les, ils serviront à chiffrer vos secrets ;
+- vos adresses : `https://<app>-dev.alson-lab.fr` et `https://argocd-dev.alson-lab.fr`.
+
+Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux).
 
 ## 1. Créer votre dépôt
 
-1. En haut de cette page : **Use this template → Create a new repository**, nommé `<équipe>-deploy`.
-   **Public**, ou **privé seulement sur un compte ou une organisation dont le plan applique les règles de branche**
-   (GitHub Pro, Team ou Enterprise) : sur GitHub Free, un dépôt privé accepte les règles mais ne les fait pas
-   respecter, et rien n'empêcherait une fusion sans PR ni check de partir en production.
-2. Dans le nouveau dépôt : **Settings → Deploy keys → Add deploy key**, une fois par clé reçue, **sans** cocher « Allow
-   write access ». Le homelab lit votre dépôt, il n'y écrit jamais.
-3. **Settings → Rules → Rulesets** sur `main` : PR obligatoire **sans approbation obligatoire** (elle bloquerait
-   la fusion automatique des PR « dev: » par **livrer** ; la prod se valide en publiant une version puis en fusionnant
-   sa PR), pas de
-   suppression ni de force-push. Le check de la CI s'ajoute à l'étape 3, une fois qu'il a tourné une première fois.
+1. **Créer le dépôt.** En haut de cette page : **Use this template → Create a new repository**. Nom :
+   `<équipe>-deploy`. Visibilité : **Public**.
+
+   Dépôt privé : seulement avec un plan GitHub payant (Pro, Team ou Enterprise). Sur GitHub Free, un dépôt privé
+   accepte la protection de `main` (étape 3) mais ne l'applique pas : une fusion sans PR ni vérification partirait
+   en production.
+2. **Donner au homelab le droit de lire le dépôt.** Dans le nouveau dépôt : **Settings → Deploy keys → Add deploy
+   key**. Collez la première clé reçue, laissez « Allow write access » **décoché**, validez. Recommencez avec la
+   seconde.
+
+Résultat : deux clés en lecture seule dans **Deploy keys**. Le homelab lit votre dépôt, il n'y écrit jamais.
 
 ## 2. Personnaliser
 
 ```bash
 git clone git@github.com:<vous>/<équipe>-deploy.git && cd <équipe>-deploy
 ./init.sh <équipe> <app>        # par exemple : ./init.sh monequipe hello
-git diff                        # relisez : noms, namespace <équipe>-<app>, hôtes, workflow
+git diff                        # relisez : vos noms et vos adresses ont remplacé ceux de l'exemple
 ```
 
-`init.sh` remplace `monequipe` et `hello` dans `deploy/`, `app/` et `.github/`, et ne fait rien d'autre. Vérifiez les rendus :
+`init.sh` remplace `monequipe` et `hello` dans `deploy/`, `app/` et `.github/`, et ne fait rien d'autre. Il finit par
+« Personnalisé pour l'équipe … ».
 
-```bash
-kubectl kustomize deploy/<app>/dev     # namespace <équipe>-<app>, hôte <app>-dev.alson-lab.fr
-kubectl kustomize deploy/<app>/prod    # même image, hôte <app>.alson-lab.fr
-```
+Facultatif, si vous avez `kubectl` : `kubectl kustomize deploy/<app>/dev` affiche ce qui sera déployé. Le check de
+l'étape 3 fait la même vérification.
 
-## 3. Livrer en dev
+## 3. Première PR : la page d'exemple en dev
 
 ```bash
 git switch -c premiere-livraison
@@ -71,170 +73,200 @@ git add -A && git commit -m "Personnalisation du modèle"
 git push -u origin premiere-livraison
 ```
 
-Ouvrez une PR vers `main`. En moins d'une minute, le check **homelab / verifier** dit `OK <app>/dev` et
-`OK <app>/prod`, ou `REFUS … : <message du cluster>`.
+1. **Ouvrez une PR** vers `main`. En moins d'une minute, le check **homelab / verifier** dit `OK <app>/dev` et
+   `OK <app>/prod`. S'il dit `REFUS … : <message>`, voir la
+   [table des règles](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#les-règles).
+2. **Protégez `main`, une fois, avant de fusionner.** `main` est ce qui tourne : cette règle est votre seul contrôle
+   avant la production, et le homelab ne la vérifie pas.
 
-Le check a maintenant tourné une fois : rendez-le obligatoire. **Settings → Rules → Rulesets**, règle de `main` :
-« Require status checks to pass », ajoutez `homelab / verifier` (le nom exact affiché sous la PR). Ensuite seulement,
-fusionnez : dans les minutes qui suivent, `https://<app>-dev.alson-lab.fr` affiche
-la page, et Argo CD dev montre `<équipe>-<app>` **Synced** et **Healthy**.
+   **Settings → Rules → Rulesets → New ruleset → New branch ruleset**, puis :
 
-La toute première livraison attend que l'admin ait déclaré votre équipe : il vous prévient.
+   | Réglage | Valeur |
+   |---|---|
+   | Ruleset name | `main` |
+   | Enforcement status | **Active** |
+   | Target branches | **Add target → Include default branch** |
+   | Restrict deletions | coché |
+   | Block force pushes | coché |
+   | Require a pull request before merging | coché ; **Required approvals** : 0 |
+   | Require status checks to pass | coché ; **Add checks** : cherchez `homelab`, choisissez `homelab / verifier` (le nom exact affiché sous la PR) |
 
-Avant l'étape 5, deux workflows tournent déjà, c'est attendu : **fumee** échoue (la page nginx n'a pas de `/health`,
-et l'hôte n'est peut-être pas encore ouvert), et **livrer** tourne aussi (`init.sh` touche `app/`) sans GitHub App :
-il échoue à l'ouverture de la PR, ou laisse une PR « dev: » ouverte. Ne la fusionnez pas (image privée), fermez-la :
-la première livraison avec l'App la remplacera. Pour ne pas voir **fumee** en rouge d'ici là : variable de dépôt `HOMELAB_FUMEE` = `off`
-(**Settings → Secrets and variables → Actions → Variables**), retirée à l'étape 5.
+   Puis **Create**. Ne cochez rien d'autre : une approbation obligatoire, « Require branches to be up to date » ou
+   le check `tests / app` rendu obligatoire bloqueraient les livraisons automatiques de l'étape 5.
 
-## 4. Passer en production
+   Vérifier : `gh api repos/<vous>/<équipe>-deploy/rules/branches/main` liste les règles ; `[]` veut dire aucune.
+3. **Fusionnez la PR.**
+4. **Attendez le message de l'admin** : il déclare votre équipe de son côté. Avant ce message, ni la page ni Argo CD
+   ne s'ouvrent : c'est normal.
+5. **Ouvrez `https://<app>-dev.alson-lab.fr`.** La première fois :
+   - l'écran Cloudflare Access propose deux boutons : choisissez **Authentik** (« Google » est réservé aux admins) ;
+   - connectez-vous avec le compte **GitHub** que vous avez donné à l'admin ;
+   - Authentik vous fait enregistrer un second facteur : une application de codes, ou Touch ID, Windows Hello, une
+     clé de sécurité.
 
-`deploy/<app>/prod/` est déjà là, avec la même image qu'en dev. La première fois, **demandez la mise en production à
-l'admin** : il ouvre votre hôte public et votre namespace de prod. Ensuite, une fusion sur `main` qui touche `prod/`
-part en production sans autre geste.
+   Détail et conseils : [vos accès](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#vos-accès).
 
-## 5. Votre code : construire et livrer automatiquement
+Résultat : la page « Bonjour depuis le homelab » s'affiche. Sur `https://argocd-dev.alson-lab.fr` (bouton « Log in via
+Authentik », même connexion une seconde fois), votre app `<équipe>-<app>` est **Synced** (à jour avec `main`) et
+**Healthy** (elle tourne).
 
-Le dossier `app/` contient une petite app Python (une page, une route `/health`, ses tests, son `Dockerfile`). Le
-workflow **livrer** la mène en dev à chaque fusion ; la prod est un geste à part, la publication d'une version
-(onglet Actions → livrer, puis → publier) :
+**Pas de page dix minutes après le message de l'admin ?** Cherchez votre message d'erreur dans le
+[dépannage](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#dépannage) : « That account does
+not have access », « Could not resolve host », `ComparisonError`.
 
-```text
-PR de code ── tests (workflow tests) ─► fusion
-  └─ livrer :  tests ─► build ─► dev ─► fumée dev ─► version proposée          → vert = dev livrée et vérifiée
-                        image    PR « dev: »  /health    brouillon de release v1.4.1
-                        ghcr.io  fusionnée    « ok sha-… » (numéro +1 sur la correction)
-                                 sur checks verts
-quand dev vous convient : Releases → le brouillon → numéro à changer si besoin (v1.5.0…) → Publish
-  └─ publier : vérification ─► PR « prod: … (v1.4.1) » ─► fumée prod
-               image de dev,   vous la relisez et la      relancée dans ce run à la fusion ;
-               fumée dev OK    fusionnez = validation     statut « prod » vert, « En prod depuis le … »
-```
+**Deux croix rouges dans l'onglet Actions : c'est normal à ce stade.** Votre page est en ligne. Ces deux workflows
+servent à livrer votre code, et ne sont pas encore réglés :
 
-- **Dev en continu** : chaque fusion de code arrive en dev sans geste. La PR « dev: » est fusionnée par le workflow
-  seulement si ses checks sont verts (`homelab / verifier` valide `deploy/` avant qu'Argo CD ne le lise). Le run
-  **livrer** s'arrête là : vert, il dit « dev livrée et vérifiée », rien de plus.
-- **Tests avant la fusion** : le workflow **tests** joue les tests de l'app sur chaque PR qui touche `app/` (check
-  `tests / app`). Ne le rendez pas obligatoire : il ne tourne pas sur les autres PR, qui resteraient bloquées.
-- **La prod par version** : une release = un tag Git (`v1.4.1`, nom fixe d'un commit) + une page dans l'onglet
-  **Releases** ([détail](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#construire-et-livrer-avec-github-actions)).
-  **livrer** tient à jour un **brouillon de release** (onglet **Releases**) qui vise le
-  commit vérifié en dev, avec les notes (PR fusionnées depuis la dernière version) et un numéro proposé : dernière
-  version + 1 sur la correction (`v1.4.0` → `v1.4.1`), `v1.0.0` la première fois. Changez-le avant de publier si la
-  version le mérite : `v1.5.0` pour une fonctionnalité, `v2.0.0` pour une rupture (version sémantique). Tout ce qui
-  part en dev n'a pas à partir en prod : publiez quand dev vous convient, une version peut regrouper plusieurs
-  fusions. Raccourci : la première ligne du résumé du run **livrer**, « Mettre en prod », ouvre directement le
-  formulaire de publication du brouillon (bouton **Publish release** en bas).
-- **Publier** le brouillon lance **publier** : il vérifie que l'image de cette version est celle qui tourne en dev et
-  a passé sa fumée (sinon la release redevient brouillon, son tag est supprimé, et le run dit pourquoi), puis ouvre la
-  PR « prod: <app> sha-… (v1.4.1) », même image, même digest. **La fusionner, c'est valider la prod** ; la trace reste
-  dans Git, et `git revert` la défait. En attendant : statut « prod » jaune sur le commit de la version, et « ⏳ Prod :
-  à valider » en tête de ses notes ; après la fusion, la fumée prod se relance dans le run **publier**, qui devient
-  vert de bout en bout, statut vert et « ✅ En prod depuis le … » ; le résultat de la fumée (réussie ou en échec) est
-  aussi commenté sur la PR prod. Le badge **Latest** des Releases (colonne de droite
-  du dépôt) suit la prod : il passe à la nouvelle version une fois sa fumée prod réussie, pas à la publication.
-  Après un `git revert` ou un **promouvoir**, l'état affiché dans **Releases** (✅, Latest) peut rester sur la version
-  défaite : **Deployments → prod** fait foi. Pour une app `access: true`, la fumée prod est sautée et ✅ veut dire
-  déployée, pas vérifiée. La version est aussi un second nom de l'image sur ghcr.io (`<app>:v1.4.1`, même digest) ;
-  `deploy/` garde `sha-…@digest`.
-- Sans `smoke: true` (point 0 de « Première livraison » ci-dessous), dev n'est pas vérifiable : **livrer** ne propose
-  aucune version (avertissement « Version non proposée ») ; vérifiez dev, puis **promouvoir**. Un échec (test, check, déploiement,
-  fumée) arrête le pipeline au rouge. Si la fumée de dev échoue, la PR « dev: » est déjà fusionnée : dev garde cette
-  version ; corrigez par une nouvelle livraison, ou `git revert` de la PR « dev: ».
-- **Relancer une livraison** : **Re-run** du run, ou **Actions → livrer → Run workflow**. L'image d'un commit déjà
-  poussée est reprise telle quelle (même digest), jamais reconstruite ; si elle est déjà en place, rien n'est
-  rouvert. **livrer** se lance depuis `main` seulement, et refuse un run plus ancien que ce qui tourne en dev. Les livraisons passent une à la fois ; une livraison en attente remplacée par une plus récente est annulée
-  (run gris, normal : la suivante livre un code plus récent). Même chose pour **publier**.
-- **promouvoir** (Actions → Run workflow), hors release : sans version, la PR « prod: » de ce qui est en dev ; avec une
-  version publiée (`v1.4.0`), la PR qui la remet en prod (**retour arrière**). **fumee** vérifie `/health` après chaque
-  fusion dans `deploy/<app>/dev`, `prod` ou `base`, y compris un changement fait à la main (sauf ce que le run
-  **livrer** en cours ou le run **publier** de la version vérifie déjà).
-- **Voir où en est chaque environnement** : page d'accueil du dépôt → **Deployments** (colonne de droite) et
-  **Releases**. Chaque fumée enregistre un déploiement de l'environnement GitHub `dev` ou `prod`, réussi ou en échec
-  (un test sauté compte comme réussi) : version active, historique, lien de l'app et du run. Sous le graphe de chaque
-  run, un seul résumé dans l'ordre de lecture : ce qu'il y a à faire (version à publier, PR prod à fusionner), le
-  bilan des tests (réussis, sautés, en échec), les fumées avec leurs liens, l'image. La relance de la fumée prod est
-  possible 30 jours ; au-delà, **fumee** fait le test dans son propre run. N'ajoutez pas d'approbation obligatoire à
-  ces environnements : valider la prod, c'est fusionner sa PR, et une règle bloquerait la fumée.
+| Workflow en rouge | Pourquoi | Que faire |
+|---|---|---|
+| **fumee** | Il interroge une adresse `/health` que la page d'exemple n'a pas | Rien : il passe au vert à l'étape 5 |
+| **livrer** | Il lui manque la GitHub App de l'étape 4 | Rien. S'il a laissé une PR « dev: … » ouverte, fermez-la sans la fusionner |
 
-> **Simplification pour la prise en main, pas la cible.** Ici le code et le déploiement partagent un dépôt. En cible,
-> le code vit dans son propre dépôt, avec `app/` et `livrer.yml`, et ouvre ses PR sur ce dépôt-ci (même GitHub
-> App, installée sur les deux) : un commit de code ne touche alors jamais à l'état voulu des clusters. Voir le
-> [guide d'usage](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#construire-et-livrer-avec-github-actions).
+GitHub peut vous envoyer un courriel pour chacun de ces échecs : ignorez-les.
 
-**Une fois, la GitHub App.** Les PR doivent être ouvertes par une GitHub App : GitHub ne lance aucune CI sur une PR
-ouverte par le jeton par défaut des workflows, et le check `homelab / verifier` ne tournerait pas.
+**Jalon : la page d'exemple est en dev.**
+
+## 4. Préparer la livraison automatique (une fois)
+
+Le dossier `app/` contient une petite app Python : une page, une adresse `/health`, ses tests, son `Dockerfile`. À
+partir d'ici, le workflow **livrer** la construit et la met en dev à chaque fusion. Trois réglages, une seule fois.
+
+### Le test automatique de dev
+
+Vérifiez auprès de l'admin que `smoke: true` est activé pour votre app : il laisse **livrer** interroger `/health` en
+dev sans connexion. Sans lui, dev n'est pas vérifiable et aucune version n'est proposée pour la prod (avertissement
+« Version non proposée »).
+
+### La visibilité de l'image
+
+Le run **livrer** de l'étape 3 a déjà construit une première image. Elle est **privée** à sa création : le cluster ne
+peut pas la télécharger. Une image contient votre code (en clair pour Python ou Node). Choisissez :
+
+- **code public** (dépôt public) : votre profil ou organisation → **Packages** → `<app>` → **Package settings →
+  Change visibility → Public** ;
+- **code non public** : gardez-la privée et donnez au cluster un jeton de lecture scellé
+  ([pas à pas](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#image-publique-ou-privée)).
+
+Le paquet `<app>` n'apparaît pas encore dans **Packages** ? Faites ce réglage après le premier run **livrer** de
+l'étape 5, puis relancez ce run (**Re-run all jobs**).
+
+### La GitHub App
+
+Les PR de livraison doivent être ouvertes par une GitHub App : GitHub ne lance aucune vérification sur une PR ouverte
+par le jeton par défaut des workflows, et le check `homelab / verifier` ne tournerait pas.
 
 1. **Settings → Developer settings → GitHub Apps → New GitHub App**, sur le compte ou l'organisation qui possède ce
    dépôt : nom `<équipe>-livraison` (unique sur GitHub, ajoutez un suffixe si besoin), Homepage URL = l'adresse de ce
    dépôt, **Webhook : décochez « Active »**. Permissions du dépôt : **Contents** et **Pull requests** en « Read and
    write », rien d'autre. « Only on this account ». Créez.
 2. Notez le **Client ID** (`Iv23…`, page General), puis **Credentials → Key pairs → New key** : le fichier
-   `<équipe>-livraison.<date>.private-key.pem` se télécharge **une seule fois** (GitHub n'en garde que la partie publique). Perdu ?
-   Créez-en une autre et supprimez l'ancienne.
+   `<équipe>-livraison.<date>.private-key.pem` se télécharge **une seule fois** (GitHub n'en garde que la partie
+   publique). Perdu ? Créez-en une autre et supprimez l'ancienne.
 3. **Install App** → votre compte ou organisation → **Install** → « Only select repositories » → ce dépôt. Sans
    installation, **livrer** échoue à l'étape « Jeton de la GitHub App » avec `Not Found`.
 4. Dans ce dépôt, **Settings → Secrets and variables → Actions** : variable `HOMELAB_APP_CLIENT_ID` (le Client ID),
    secret `HOMELAB_APP_PRIVATE_KEY` (tout le contenu du `.pem`), par exemple
-   `gh secret set HOMELAB_APP_PRIVATE_KEY < ~/Downloads/<équipe>-livraison.<date>.private-key.pem`. Puis supprimez le `.pem`.
+   `gh secret set HOMELAB_APP_PRIVATE_KEY < ~/Downloads/<équipe>-livraison.<date>.private-key.pem`. Puis supprimez
+   le `.pem`.
 
-Sans App (avec « Allow GitHub Actions to create and approve pull requests » coché dans **Settings → Actions →
-General**), la livraison s'arrête à la PR « dev: » : fermez-la puis rouvrez-la pour lancer la CI, et fusionnez-la.
-**fumee** vérifie alors dev, mais aucune version n'est proposée et une release publiée est refusée : la prod passe
-seulement par **Actions → promouvoir** (fermez et rouvrez aussi sa PR).
+Sans App, la livraison reste possible, avec des gestes à la main :
+[détail](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#construire-et-livrer-avec-github-actions).
 
-**Première livraison de votre code.**
+## 5. Première livraison de votre code
 
-0. Avant tout, demandez à l'admin `smoke: true` pour votre app (ouvre `/health` de dev seul, sans connexion) : sans
-   lui, la fumée de dev est sautée et **livrer** ne propose aucune version (passez alors par **promouvoir** après
-   avoir vérifié dev).
-1. Changez `app/` (par exemple le message de `main.py`), PR, fusion : le workflow **livrer** tourne (onglet
-   Actions) : tests, build, PR « dev: … » fusionnée seule, fumée de dev, puis brouillon de release.
-2. La première fois seulement, choisissez la visibilité de l'image, privée à sa création sur ghcr.io. Une image
-   contient votre code (en clair pour Python ou Node) :
-   - **code public** (dépôt public) : passez-la en publique, votre profil ou organisation → **Packages** → `<app>` →
-     **Package settings → Change visibility → Public** ;
-   - **sinon, gardez-la privée** (la cible pour du code non public) et donnez au cluster un jeton de lecture scellé :
-     [pas à pas](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#image-publique-ou-privée).
+1. Changez `app/` (par exemple le message de `app/main.py`), ouvrez une PR, fusionnez-la.
+2. Onglet **Actions** : le run **livrer** enchaîne les tests, la construction de l'image, une PR « dev: … » fusionnée
+   toute seule, la vérification de dev, puis la proposition d'une version. Comptez 5 à 10 minutes.
+3. Run vert : `https://<app>-dev.alson-lab.fr` affiche votre changement.
 
-   Le workflow **livrer** avertit si l'image est publique, ou privée sans jeton déclaré. Le premier run a tourné
-   avec l'image privée : une fois la visibilité réglée (ou le jeton fusionné), relancez-le (**Re-run**) ; l'image
-   est reprise, pas reconstruite.
-3. Une fois **livrer** vert avec la fumée de dev vérifiée (sinon, regardez Argo CD dev), la page de
-   `https://<app>-dev.alson-lab.fr` affiche la nouvelle version.
-4. Validé en dev, et la prod ouverte par l'admin (section 4) : lien « Mettre en prod » du résumé de **livrer**, ou
-   **Releases** → le brouillon (`v1.0.0` la première fois) → crayon → **Publish release**. Le run **publier**
-   ouvre la PR « prod: … (v1.0.0) » : relisez-la et fusionnez-la ; la fumée de prod se relance dans ce run, qui
-   devient vert de bout en bout.
-5. La fumée attend `ok sha-…` sur `/health` : en dev avec `smoke: true` (point 0), en prod d'office (app publique),
-   sautée seulement pour une app protégée par Access. Pour couper **fumee** : variable de dépôt `HOMELAB_FUMEE` =
-   `off` (à retirer dès que votre app a son `/health`).
+Run rouge ? Ouvrez-le, lisez l'étape en échec, puis cherchez son message dans le
+[dépannage](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#dépannage) (lignes « livrer : … »).
+Une fois la cause corrigée : **Re-run all jobs**.
 
-Pour votre propre app : remplacez le contenu de `app/` (le `Dockerfile` construit depuis `app/`, l'image doit écouter
-sur le port 8080 et tourner sans root), et adaptez `deploy/<app>/base/app.yaml` (sonde, variables, ressources, puis
-retirez la ConfigMap de la page nginx : [déployer votre propre application](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#déployer-votre-propre-application)).
+**Jalon : votre code arrive en dev tout seul, à chaque fusion.**
+
+## 6. Mettre en production
+
+**La première fois, demandez la mise en production à l'admin**, et attendez son message : il ouvre votre adresse
+publique, `https://<app>.alson-lab.fr`. Elle affiche d'abord la page d'exemple.
+
+Ensuite, chaque fois que dev vous convient :
+
+1. Ouvrez le dernier run **livrer** vert. En haut de son résumé, suivez le lien **Mettre en prod** : le formulaire de
+   la version s'ouvre, avec un numéro proposé (`v1.0.0` la première fois).
+2. En bas du formulaire : **Publish release**.
+3. Le workflow **publier** ouvre une PR « prod: … (v1.0.0) ». Relisez-la et fusionnez-la : **c'est votre validation
+   de la prod**.
+4. Quelques minutes plus tard, un commentaire sur cette PR confirme : « ✅ v1.0.0 est en prod, vérifiée ».
+
+En prod, votre app est **ouverte à tout Internet** : elle porte sa propre authentification, sauf si vous avez demandé
+à l'admin de la protéger.
+
+**Jalon : vous êtes en prod.**
 
 ## Au quotidien
 
-| Je veux | Je fais |
-|---|---|
-| Une nouvelle version en dev | Fusionner un changement de `app/` : **livrer** l'amène en dev (à la main, `newTag` **et** `digest` dans `deploy/<app>/dev/kustomization.yaml`, seulement pour une image construite ailleurs) |
-| La même version en prod | **Releases** → publier le brouillon (numéro modifiable), puis fusionner la PR « prod: … (vX.Y.Z) » de **publier** : elle recopie **les mêmes** `newTag` et `digest` dans `prod/` (hors release : **Actions → promouvoir**) |
-| Revenir en arrière | `git revert` de la PR, fusion ; ou **Actions → promouvoir** avec une version publiée (`v1.4.0`) |
-| Changer la structure (port, variable) | D'abord un patch dans `dev/`, puis dans `base/` une fois validé : `base/` part dans les deux clusters |
-| Comprendre un refus | Le message du check ou d'Argo CD, puis la [table des règles](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#les-règles) |
+À chaque changement de code, la même chaîne :
 
-L'image s'écrit toujours avec son **digest** (`nom:tag@sha256:…`) : sans lui, le cluster la refuse. **livrer** les
-écrit à votre place ; à la main, seulement pour une image construite ailleurs.
+<p align="center"><img src="https://raw.githubusercontent.com/aslon/homelab-tenant-kit/main/docs/images/version.svg" alt="Vous : PR de code, tests, fusion. Automatique (livrer) : tests, build, PR dev fusionnée sur checks verts, fumée de dev, brouillon de version. Vous : publier la version, lien « Mettre en prod » (numéro modifiable). Automatique (publier) : vérification, PR prod avec la même image. Vous : la fusionner = valider ; la fumée prod se relance dans le run publier, puis ✅ et badge Latest. Retour arrière : git revert ou promouvoir une ancienne version." width="760"></p>
+
+| | Qui | Quoi | Comment savoir que c'est fait |
+|---|---|---|---|
+| 1 | Vous | Une PR qui change `app/`, puis sa fusion | Check `tests / app` vert sur la PR |
+| 2 | **livrer**, tout seul | Teste, construit l'image, la met en dev, vérifie que dev répond | Run **livrer** vert dans **Actions** ; dev montre le changement |
+| 3 | Vous, quand dev vous convient | Lien **Mettre en prod** du run **livrer**, puis **Publish release** | La version `v1.4.1` apparaît dans **Releases** |
+| 4 | **publier**, tout seul | Vérifie que cette version est bien celle de dev, puis ouvre la PR « prod: … (v1.4.1) » | Une PR « prod: » vous attend |
+| 5 | Vous | Relire et fusionner cette PR : **c'est la validation de la prod** | Commentaire « ✅ … en prod, vérifiée » sur la PR ; badge **Latest** dans **Releases** |
+
+À retenir :
+
+- **Dev est automatique, la prod ne l'est jamais.** Rien ne part en prod sans une version publiée, puis sa PR
+  fusionnée, par vous.
+- **Une version** (*release* sur GitHub) est un numéro posé sur un état du code qui a tourné en dev. Le numéro est
+  proposé (`v1.4.0` → `v1.4.1`). Changez-le avant de publier pour une fonctionnalité (`v1.5.0`) ou une rupture
+  (`v2.0.0`). Une version peut regrouper plusieurs fusions : tout ce qui part en dev n'a pas à partir en prod.
+- **Un run rouge arrête la chaîne** : aucune version n'est proposée. Ouvrez le run, lisez l'étape en échec, puis
+  cherchez son message dans le
+  [dépannage](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#dépannage). Un check
+  `REFUS …` se corrige avec la
+  [table des règles](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#les-règles).
+- **Revenir en arrière** : `git revert` de la PR « prod: », ou **Actions → promouvoir → Run workflow** avec une
+  version déjà publiée (`v1.4.0`).
+- **Changer la structure** (port, variable) : d'abord un patch dans `dev/`, puis dans `base/` une fois validé.
+  `base/` part dans les deux clusters à la fois.
+- **Où regarder** : **Actions** pour ce qui tourne, **Releases** pour les versions, **Deployments** (colonne de droite
+  du dépôt) pour ce qui est en ligne en dev et en prod. En cas de doute, **Deployments** fait foi.
+
+Les cas particuliers (relancer une livraison, livrer sans GitHub App, app sans `smoke: true`, app protégée par Access,
+deux livraisons en même temps) sont dans
+[Construire et livrer avec GitHub Actions](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#construire-et-livrer-avec-github-actions).
+
+## Remplacer l'exemple par votre app
+
+Remplacez le contenu de `app/` (le `Dockerfile` construit depuis `app/`), puis adaptez `deploy/<app>/base/app.yaml` :
+[déployer votre propre application](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#déployer-votre-propre-application).
+Votre image doit :
+
+- tourner **sans root** et écouter sur un **port supérieur à 1024** (8080 dans l'exemple ; les images
+  « unprivileged » le font déjà) ;
+- répondre sur `/health` avec sa version, comme l'exemple : c'est ce que la fumée vérifie ;
+- être construite pour `linux/amd64` et publiée sur `ghcr.io`, `docker.io`, `quay.io`, `registry.k8s.io` ou
+  `rg.fr-par.scw.cloud` : **livrer** s'en charge.
+
+L'image s'écrit toujours avec son **digest** (`nom:tag@sha256:…`) dans `deploy/` : sans lui, le cluster la refuse.
+**livrer** l'écrit à votre place ; à la main, seulement pour une image construite ailleurs.
 
 ## Pour aller plus loin
 
-- **[Usage courant](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md)** : comment ça marche,
-  livrer une version, la livraison automatique (livrer, publier, promouvoir, fumee, Releases, Deployments), la CI, passer en prod, vos accès, `kubectl` en lecture sur dev, secrets (SealedSecret).
+- **[Usage courant](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md)** : comment ça marche, la
+  livraison automatique en détail (livrer, publier, promouvoir, fumee, Releases, Deployments), vos accès, `kubectl` en
+  lecture sur dev, vos données, les secrets.
 - **[Référence](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md)** : règles et messages de
   refus, quotas, réseau, dépannage, et ce que le homelab ne garantit pas (à lire avant d'y mettre quoi que ce soit
   d'important).
+- **Code et déploiement dans un seul dépôt** : c'est une simplification pour démarrer. La cible, ce sont
+  [deux dépôts](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#deux-dépôts-deux-rôles).
 
 Le check `homelab` vient de [aslon/homelab-tenant-kit](https://github.com/aslon/homelab-tenant-kit), épinglé par SHA ;
-Dependabot propose chaque nouvelle version. **Vert ne veut pas dire admis** : la CI ne voit ni la compatibilité gVisor
-de votre image ni le déchiffrement de vos secrets ; Argo CD reste le juge.
+Dependabot propose chaque nouvelle version. **Vert ne veut pas dire admis** : la CI ne voit ni la compatibilité de
+votre image avec le bac à sable du homelab (gVisor) ni le déchiffrement de vos secrets ; Argo CD reste le juge.
