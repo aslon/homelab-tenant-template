@@ -11,7 +11,7 @@ set -euo pipefail
 app="$1" env="$2" corps="$3" suffixe="${4:+ $4}"
 fichier="deploy/$app/$env/kustomization.yaml"
 if git diff --quiet -- "$fichier"; then # déjà cette image : rien à proposer (url vide)
-  echo "::notice title=Rien à livrer ($env)::$fichier a déjà cette image."
+  echo "::notice title=Rien à livrer ($env)::$fichier a déjà cette image." >&2 # jamais sur la sortie : elle porte l'URL
   [ -z "${GITHUB_OUTPUT:-}" ] || echo "url=" >>"$GITHUB_OUTPUT"
   exit 0
 fi
