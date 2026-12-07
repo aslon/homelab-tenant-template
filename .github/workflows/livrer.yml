@@ -11,7 +11,7 @@
 # n'est pas vérifiable (sans smoke: true, /health de dev est derrière Access : promouvoir à la main après
 # vérification).
 # Simplification pour la prise en main : en cible, le code et le build vivent dans un dépôt de code à part (README).
-# Identifiant : la GitHub App de l'équipe (variable HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY). Sans App,
+# Identifiant : la GitHub App du projet (variable HOMELAB_APP_CLIENT_ID, secret HOMELAB_APP_PRIVATE_KEY). Sans App,
 # GITHUB_TOKEN ouvre la PR dev mais GitHub n'y lance aucune CI : le pipeline s'arrête là (fermez et rouvrez la PR,
 # fusionnez-la : le workflow fumee vérifie alors dev). Aucune version n'est proposée : la prod passe par Actions →
 # promouvoir. Se lance depuis main seulement ; un run plus ancien que ce qui tourne en dev est refusé (recul.sh).

@@ -1,5 +1,5 @@
 # CI du homelab : chaque PR est vérifiée contre les règles réelles des clusters, dans un cluster k3d jetable.
-# Consultatif : une CI verte ne garantit pas l'admission (gVisor, SealedSecret, écarts accordés à votre équipe).
+# Consultatif : une CI verte ne garantit pas l'admission (gVisor, SealedSecret, écarts accordés à votre projet).
 name: homelab
 on: pull_request
 permissions:
@@ -9,7 +9,7 @@ jobs:
     # Épinglé par SHA ; version-kit = le même SHA (un workflow réutilisable ne connaît pas sa propre version).
     # PR DEPENDABOT : elle ne change que uses: ; recopiez le même SHA dans version-kit, sinon la CI échoue
     # (« Mettez version-kit au même SHA que uses: »).
-    uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@649668bcf44dc9f47680032c1ff6a41895e2ddb4 # v1.10.2
+    uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@3e1a91467554b1b025c74265fb1ea3aeab125855 # v1.10.3
     with:
-      team: monequipe
-      version-kit: 649668bcf44dc9f47680032c1ff6a41895e2ddb4 # v1.10.2
+      team: monprojet
+      version-kit: 3e1a91467554b1b025c74265fb1ea3aeab125855 # v1.10.3

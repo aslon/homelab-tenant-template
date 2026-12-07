@@ -9,7 +9,7 @@
 #     même run (relancer.sh, 30 jours au plus) : /health de prod, statut vert (ou rouge), « En prod depuis le … »,
 #     résultat commenté sur la PR prod. Relancer le run en entier est sans danger : une version déjà passée par ici
 #     n'est jamais dépubliée, et la fumée est rejouée pour de vrai.
-# Identifiant : la GitHub App de l'équipe, comme livrer (sans App, PR ouverte par GITHUB_TOKEN, sans CI : fermez puis
+# Identifiant : la GitHub App du projet, comme livrer (sans App, PR ouverte par GITHUB_TOKEN, sans CI : fermez puis
 # rouvrez-la).
 name: publier
 run-name: prod ${{ github.event.release.tag_name }}
