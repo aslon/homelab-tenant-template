@@ -312,5 +312,6 @@ L'image s'écrit toujours avec son **digest** (`nom:tag@sha256:…`) dans `deplo
   [deux dépôts](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#deux-dépôts-deux-rôles).
 
 Le check `homelab` vient de [aslon/homelab-tenant-kit](https://github.com/aslon/homelab-tenant-kit), épinglé par SHA ;
-Dependabot propose chaque nouvelle version. **Vert ne veut pas dire admis** : la CI ne voit ni la compatibilité de
+Dependabot propose chaque nouvelle version. Il vous avertit aussi quand les workflows de votre dépôt sont en retard
+sur ce modèle, avec la commande qui les met à jour. **Vert ne veut pas dire admis** : la CI ne voit ni la compatibilité de
 votre image avec le bac à sable du homelab (gVisor) ni le déchiffrement de vos secrets ; Argo CD reste le juge.
