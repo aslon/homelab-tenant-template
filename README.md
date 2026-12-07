@@ -1,12 +1,16 @@
 # Dépôt de déploiement d'une équipe du homelab
 
 Ce dépôt décrit **ce qui tourne** pour votre équipe sur le homelab. Vous le copiez, vous le personnalisez, et une page
-d'exemple est en ligne. Ensuite, votre propre code est livré tout seul à chaque fusion.
+d'exemple est en ligne.
+
+Il contient aussi une **petite app d'exemple** (dossier `app/`) qui parcourt toute la chaîne : tests, construction de
+l'image, livraison en dev, version, mise en production. Vous faites le chemin complet une fois avec elle, sans rien
+écrire, puis vous la remplacez par la vôtre.
 
 Trois jalons, dans l'ordre :
 
 1. **La page d'exemple en dev** (étapes 1 à 3), sur `https://<app>-dev.alson-lab.fr`.
-2. **Votre code livré en dev tout seul** (étapes 4 et 5).
+2. **L'app d'exemple livrée en dev toute seule**, à chaque fusion (étapes 4 et 5).
 3. **La production** (étape 6), sur `https://<app>.alson-lab.fr`.
 
 Comptez une demi-heure pour le premier jalon, hors attente de l'admin.
@@ -16,7 +20,7 @@ Tout n'est pas obligatoire. Ce que vous risquez en sautant un geste :
 | Geste | | Sans lui |
 |---|---|---|
 | Étapes 1 à 3 : dépôt, clés, `init.sh`, première PR | **Obligatoire** | Rien n'est déployé |
-| Étape 3 : protéger `main` | **Recommandé** | Une poussée ou une fusion sans relecture ni vérification part en production |
+| Étape 3 : protéger `main` (avec un compte GitHub gratuit : sur un dépôt public seulement) | **Recommandé** | Une poussée ou une fusion sans relecture ni vérification part en production |
 | Étape 4 : visibilité de l'image | **Obligatoire** pour livrer votre code | Le cluster ne peut pas télécharger l'image |
 | Étape 4 : test automatique de dev | **Recommandé** | Dev n'est pas vérifiée et aucune version n'est proposée : la prod se fait à la main |
 | Étape 4 : GitHub App | **Recommandé** | Chaque PR de livraison est à rouvrir et à fusionner à la main |
@@ -91,6 +95,9 @@ git push -u origin premiere-livraison
 2. **Protégez `main`, une fois, avant de fusionner** (recommandé). `main` est ce qui tourne : cette règle est votre
    seul contrôle avant la production. Le homelab ne l'exige pas et ne la vérifie pas : sans elle, tout continue de
    marcher, mais rien n'arrête une erreur.
+
+   **Avec un compte GitHub gratuit, cette protection ne fonctionne que sur un dépôt public.** Sur un dépôt privé,
+   il faut un plan payant (Pro, Team ou Enterprise) : sinon GitHub enregistre la règle sans l'appliquer.
 
    **Settings → Rules → Rulesets → New ruleset → New branch ruleset**, puis :
 
