@@ -7,6 +7,6 @@ permissions:
 jobs:
   homelab:
     # Épinglé par SHA. PR DEPENDABOT : elle change ce SHA à chaque version du kit ; fusionnez-la quand elle est verte.
-    uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@a7066ab5443a4ae01d1079cb404025430e7524c7 # v1.11.0
+    uses: aslon/homelab-tenant-kit/.github/workflows/verifier.yml@6dcfccc2fe842d4f43ccb5e40acdbf7e3878ee51 # v1.12.0
     with:
       team: monprojet

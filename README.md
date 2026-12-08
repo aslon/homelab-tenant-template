@@ -20,9 +20,9 @@ Tout n'est pas obligatoire. Ce que vous risquez en sautant un geste :
 | Geste | | Sans lui |
 |---|---|---|
 | Étapes 1 à 3 : dépôt, clés, `init.sh`, première PR | **Obligatoire** | Rien n'est déployé |
+| Étape 1 : autoriser les workflows à ouvrir des PR | **Obligatoire** pour livrer votre code | Chaque livraison s'arrête à l'ouverture de sa PR |
 | Étape 3 : protéger `main` (avec un compte GitHub gratuit : sur un dépôt public seulement) | **Recommandé** | Une poussée ou une fusion sans relecture ni vérification part en production |
 | Étape 4 : visibilité de l'image | **Obligatoire** pour livrer votre code | Le cluster ne peut pas télécharger l'image |
-| Étape 4 : GitHub App | **Recommandé** | Chaque PR de livraison est à rouvrir et à fusionner à la main |
 | Étape 6 : production | Quand vous êtes prêts | Votre app reste en dev, visible de vos membres seulement |
 | `kubectl` sur votre poste | Facultatif | Rien : le check de la PR fait la même vérification |
 
@@ -35,12 +35,15 @@ Tout n'est pas obligatoire. Ce que vous risquez en sautant un geste :
 
 ## Avant de commencer
 
+**Ordre conseillé** : créez d'abord votre dépôt ([en une commande](#en-une-commande-recommandé)), puis envoyez la
+demande avec son nom exact ; à la réponse de l'admin, relancez la commande avec le fichier de clés reçu.
+
 **Envoyez cette demande à l'admin du homelab**, par message : copiez le bloc, remplacez les valeurs d'exemple.
 
 ```yaml
 nom: monprojet                # le nom de votre projet et de son app : minuscules et chiffres, sans tiret
 depot: git@github.com:<vous>/monprojet-deploy.git   # <projet>-deploy ; vous le créez à l'étape 1
-depot_public: oui             # non = dépôt privé (voir l'étape 1 avant de choisir)
+depot_public: non             # oui = dépôt public (voir l'étape 1 avant de choisir)
 image_publique: oui           # non = image privée (étape 4)
 membres:                      # le compte GitHub de chaque membre
   - alice
@@ -64,8 +67,7 @@ L'app d'exemple n'en utilise qu'une fraction. S'il vous faut plus, ou autre chos
 
 **Vous recevez :**
 
-- deux **clés de déploiement**, une par cluster (étape 1) ;
-- deux certificats, `sealing-dev.pem` et `sealing-prod.pem` : gardez-les, ils serviront à chiffrer vos secrets ;
+- un fichier `cles-<projet>.pub` : vos deux **clés de déploiement**, une par cluster (étape 1) ;
 - vos adresses : `https://<projet>-dev.alson-lab.fr` (dev), `https://<projet>.alson-lab.fr` (prod) et
   `https://argocd-dev.alson-lab.fr` ;
 - un fichier `homelab-dev-<projet>.yaml`, facultatif : il sert à lire l'état de vos apps de dev en ligne de commande.
@@ -76,21 +78,61 @@ Ensuite, vous êtes autonomes.
 **Une autre app ?** Un projet, c'est un dépôt et une app. Refaites une demande : même formulaire, mêmes membres,
 un autre nom, et un nouveau dépôt créé depuis ce modèle.
 
-Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux).
+Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux), et [`gh`](https://cli.github.com) pour la
+voie en une commande.
+
+## En une commande (recommandé)
+
+Avec `gh` connecté (`gh auth login`) sur le compte qui possédera le dépôt :
+
+```bash
+gh repo create <vous>/<projet>-deploy --template aslon/homelab-tenant-template --private --clone
+cd <projet>-deploy && ./init.sh <projet> --gh
+```
+
+`./init.sh --gh` fait les étapes 1 à 3 ci-dessous, sauf ce qui demande l'admin, et s'arrête avant toute fusion :
+
+- il personnalise le dépôt (étape 2) ;
+- il protège `main` (ruleset de l'étape 3) ;
+- il règle Actions (étape 1, point 3) ;
+- il ouvre la première PR, après votre confirmation.
+
+Il affiche ensuite ce qui reste à faire. Relancé, il ne refait rien.
+
+**Dépôt privé : GitHub Pro recommandé** (≈ 4 $/mois). Sans lui, GitHub refuse la protection de `main` : `init.sh` le
+dit par un avertissement, à recopier à l'admin, et continue.
+
+**À la réponse de l'admin**, avec le fichier de clés reçu :
+
+```bash
+./init.sh <projet> --gh --cles ~/Downloads/cles-<projet>.pub
+```
+
+Il vérifie que le fichier est bien celui de votre dépôt, affiche les deux clés et l'adresse où les coller (**Settings
+→ Deploy keys**, « Allow write access » décoché), attend votre Entrée, puis vérifie qu'elles sont en place, en
+lecture seule. Ensuite : fusionnez la PR (étape 3, point 3) et suivez l'étape 3 à partir du point 4.
+
+Les étapes 1 à 3 décrivent les mêmes gestes à la main.
 
 ## 1. Créer votre dépôt
 
 1. **Créer le dépôt.** En haut de cette page : **Use this template → Create a new repository**. Nom :
-   `<projet>-deploy`. Visibilité : **Public**.
+   `<projet>-deploy`. Visibilité : **Private** si votre code ne doit pas être lu (GitHub Pro recommandé, ci-dessous),
+   sinon **Public**.
 
    Un dépôt **public** applique la protection de `main` (étape 3), même avec un compte GitHub gratuit. Un dépôt
-   **privé** ne l'applique qu'avec un plan payant (Pro, Team ou Enterprise) : en gratuit, il accepte la règle mais
-   ne la fait pas respecter, et une fusion sans PR ni vérification partirait en production.
+   **privé** ne l'applique qu'avec un plan payant (Pro, Team ou Enterprise) : en gratuit, GitHub refuse même de
+   l'enregistrer (« Upgrade to GitHub Pro »), et une fusion sans PR ni vérification partirait en production.
 2. **Donner au homelab le droit de lire le dépôt.** Dans le nouveau dépôt : **Settings → Deploy keys → Add deploy
-   key**. Collez la première clé reçue, laissez « Allow write access » **décoché**, validez. Recommencez avec la
-   seconde.
+   key**. Collez la première ligne du fichier `cles-<projet>.pub` reçu, laissez « Allow write access » **décoché**,
+   validez. Recommencez avec la seconde.
+3. **Autoriser les workflows à ouvrir des PR.** **Settings → Actions → General → Workflow permissions** : cochez
+   **Allow GitHub Actions to create and approve pull requests**, puis **Save**. Les workflows de livraison ouvrent
+   leurs PR « dev: » et « prod: », et approuvent la vérification de ces seules PR : sans ce réglage, chaque livraison
+   s'arrête à l'ouverture de sa PR.
 
-Résultat : deux clés en lecture seule dans **Deploy keys**. Le homelab lit votre dépôt, il n'y écrit jamais.
+Résultat : deux clés en lecture seule dans **Deploy keys**, et le réglage coché. Le homelab lit votre dépôt, il n'y
+écrit jamais.
 
 ## 2. Personnaliser
 
@@ -122,7 +164,7 @@ git push -u origin premiere-livraison
    marcher, mais rien n'arrête une erreur.
 
    **Avec un compte GitHub gratuit, cette protection ne fonctionne que sur un dépôt public.** Sur un dépôt privé,
-   il faut un plan payant (Pro, Team ou Enterprise) : sinon GitHub enregistre la règle sans l'appliquer.
+   il faut un plan payant (Pro, Team ou Enterprise) : sinon GitHub refuse d'enregistrer la règle.
 
    **Settings → Rules → Rulesets → New ruleset → New branch ruleset**, puis :
 
@@ -165,7 +207,7 @@ servent à livrer votre code, et ne sont pas encore réglés :
 | Workflow en rouge | Pourquoi | Que faire |
 |---|---|---|
 | **fumee** | Il interroge une adresse `/health` que la page d'exemple n'a pas | Rien : il passe au vert à l'étape 5 |
-| **livrer** | Il lui manque la GitHub App de l'étape 4 | Rien. S'il a laissé une PR « dev: … » ouverte, fermez-la sans la fusionner |
+| **livrer** | Il a construit l'image de `app/`, mais elle est encore privée (« Image privée sans jeton ») : il s'arrête avant de la mettre en dev, la page d'exemple reste en place | Rien : l'étape 4 règle l'image, puis relancez-le (**Re-run all jobs**) |
 
 GitHub peut vous envoyer un courriel pour chacun de ces échecs : ignorez-les.
 
@@ -174,7 +216,7 @@ GitHub peut vous envoyer un courriel pour chacun de ces échecs : ignorez-les.
 ## 4. Préparer la livraison automatique (une fois)
 
 Le dossier `app/` contient une petite app Python : une page, une adresse `/health`, ses tests, son `Dockerfile`. À
-partir d'ici, le workflow **livrer** la construit et la met en dev à chaque fusion. Deux réglages, une seule fois.
+partir d'ici, le workflow **livrer** la construit et la met en dev à chaque fusion. Un réglage, une seule fois.
 
 L'admin a déjà activé le test automatique de dev (`smoke: true`) : **livrer** peut vérifier que dev répond, sans
 connexion.
@@ -192,29 +234,10 @@ création : le cluster ne peut pas la télécharger. Une image contient votre co
 Le paquet `<projet>` n'apparaît pas encore dans **Packages** ? Faites ce réglage après le premier run **livrer** de
 l'étape 5, puis relancez ce run (**Re-run all jobs**).
 
-### La GitHub App
-
-**Recommandé.** Avec une GitHub App, les PR de livraison s'ouvrent et se fusionnent toutes seules. Sans elle, GitHub
-ne lance aucune vérification sur une PR ouverte par le jeton par défaut des workflows : le check
-`homelab / verifier` ne tourne pas, et chaque livraison s'arrête là.
-
-1. **Settings → Developer settings → GitHub Apps → New GitHub App**, sur le compte ou l'organisation qui possède ce
-   dépôt : nom `<projet>-livraison` (unique sur GitHub, ajoutez un suffixe si besoin), Homepage URL = l'adresse de ce
-   dépôt, **Webhook : décochez « Active »**. Permissions du dépôt : **Contents** et **Pull requests** en « Read and
-   write », rien d'autre. « Only on this account ». Créez.
-2. Notez le **Client ID** (`Iv23…`, page General), puis **Credentials → Key pairs → New key** : le fichier
-   `<projet>-livraison.<date>.private-key.pem` se télécharge **une seule fois** (GitHub n'en garde que la partie
-   publique). Perdu ? Créez-en une autre et supprimez l'ancienne.
-3. **Install App** → votre compte ou organisation → **Install** → « Only select repositories » → ce dépôt. Sans
-   installation, **livrer** échoue à l'étape « Jeton de la GitHub App » avec `Not Found`.
-4. Dans ce dépôt, **Settings → Secrets and variables → Actions** : variable `HOMELAB_APP_CLIENT_ID` (le Client ID),
-   secret `HOMELAB_APP_PRIVATE_KEY` (tout le contenu du `.pem`), par exemple
-   `gh secret set HOMELAB_APP_PRIVATE_KEY < ~/Downloads/<projet>-livraison.<date>.private-key.pem`. Puis supprimez
-   le `.pem`.
-
-Sans App, la livraison reste possible : vous fermez puis rouvrez chaque PR de livraison pour lancer sa
-vérification, vous la fusionnez, et la prod passe par **Actions → promouvoir**
-([détail](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#construire-et-livrer-avec-github-actions)).
+Les PR de livraison sont ouvertes et vérifiées par les workflows eux-mêmes (réglage de l'étape 1) : aucune GitHub
+App à créer. Elle reste possible en repli, si GitHub change ce fonctionnement : le run **livrer** le dit
+(« Approbation refusée par GitHub ») et renvoie à
+[livrer avec une GitHub App](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#livrer-avec-une-github-app).
 
 ## 5. Première livraison de votre code
 
@@ -281,7 +304,7 @@ En prod, votre app est **ouverte à tout Internet** : elle porte sa propre authe
 - **Où regarder** : **Actions** pour ce qui tourne, **Releases** pour les versions, **Deployments** (colonne de droite
   du dépôt) pour ce qui est en ligne en dev et en prod. En cas de doute, **Deployments** fait foi.
 
-Les cas particuliers (relancer une livraison, livrer sans GitHub App, app sans `smoke: true`, app protégée par Access,
+Les cas particuliers (relancer une livraison, livrer avec une GitHub App, app sans `smoke: true`, app protégée par Access,
 deux livraisons en même temps) sont dans
 [Construire et livrer avec GitHub Actions](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#construire-et-livrer-avec-github-actions).
 
