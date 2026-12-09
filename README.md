@@ -44,7 +44,7 @@ demande avec son nom exact ; à la réponse de l'admin, relancez la commande ave
 nom: monprojet                # le nom de votre projet et de son app : minuscules et chiffres, sans tiret
 depot: git@github.com:<vous>/monprojet-deploy.git   # <projet>-deploy ; vous le créez à l'étape 1
 depot_public: non             # oui = dépôt public (voir l'étape 1 avant de choisir)
-image_publique: oui           # non = image privée (étape 4)
+image_publique: non           # oui = image publique, votre code y est lisible (étape 4)
 membres:                      # le compte GitHub de chaque membre
   - alice
 prod_ouverte_a_tous: oui      # non = réservée à vos membres, connexion exigée
@@ -78,8 +78,9 @@ Ensuite, vous êtes autonomes.
 **Une autre app ?** Un projet, c'est un dépôt et une app. Refaites une demande : même formulaire, mêmes membres,
 un autre nom, et un nouveau dépôt créé depuis ce modèle.
 
-Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux), et [`gh`](https://cli.github.com) pour la
-voie en une commande.
+Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux), [`gh`](https://cli.github.com) pour la voie
+en une commande, et [`kubeseal`](https://github.com/bitnami-labs/sealed-secrets#kubeseal) pour une image privée
+(étape 4).
 
 ## En une commande (recommandé)
 
@@ -228,7 +229,9 @@ création : le cluster ne peut pas la télécharger. Une image contient votre co
 
 - **code public** (dépôt public) : votre profil ou organisation → **Packages** → `<projet>` → **Package settings →
   Change visibility → Public** ;
-- **code non public** : gardez-la privée et donnez au cluster un jeton de lecture scellé
+- **code non public** (le cas d'un dépôt privé) : gardez-la privée et donnez au cluster un jeton de lecture scellé.
+  Une fois : créez un compte machine en lecture sur le paquet, installez `kubeseal`, puis lancez
+  `./init.sh --registre <compte-machine>`, qui demande le jeton de ce compte
   ([pas à pas](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#image-publique-ou-privée)).
 
 Le paquet `<projet>` n'apparaît pas encore dans **Packages** ? Faites ce réglage après le premier run **livrer** de
