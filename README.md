@@ -63,10 +63,11 @@ et `https://argocd-dev.alson-lab.fr`. L'admin ouvre dev et la prod en une fois :
 **Une autre app ?** Un projet, c'est un dépôt et une app : une autre app est un autre projet, dans un nouveau dépôt.
 Relancez la même ligne, avec un autre nom.
 
-Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux), [`gh`](https://cli.github.com) connecté
-(`gh auth login`) sur le compte donné à l'admin, et
+Sur votre poste, macOS ou Linux : `git`, `bash` et `perl` (présents d'office), [`gh`](https://cli.github.com)
+connecté (`gh auth login`) sur le compte donné à l'admin, et
 [`kubeseal`](https://github.com/bitnami-labs/sealed-secrets#kubeseal) (pour le guichet, et pour une image privée à
-l'étape 4).
+l'étape 4). **`gh` ou `kubeseal` vous manque ?** La ligne ci-dessous propose de les installer, et de lancer
+`gh auth login`.
 
 ## En une ligne (recommandé)
 
@@ -76,8 +77,28 @@ Depuis le dossier où vous rangez vos dépôts :
 bash <(curl -fsSL https://raw.githubusercontent.com/aslon/homelab-tenant-template/main/demarrer.sh)
 ```
 
-Le script demande le nom du projet et la visibilité du dépôt, crée `<vous>/<projet>-deploy` depuis ce modèle, le
-clone, puis lance `./init.sh`. Il n'installe rien et ne touche à rien d'autre que ce nouveau dossier.
+Le script vérifie votre poste, demande le nom du projet et la visibilité du dépôt, crée `<vous>/<projet>-deploy`
+depuis ce modèle, le clone, puis lance `./init.sh`.
+
+**Si `gh` ou `kubeseal` manque** (ou est là mais ne se lance pas), il propose de l'installer et attend votre
+accord :
+
+- une version fixée, téléchargée depuis la page des versions de son éditeur sur github.com ;
+- la somme SHA-256 de l'archive est vérifiée avant de l'ouvrir ;
+- le binaire est posé dans `~/.local/bin`, sans `sudo` ni gestionnaire de paquets ;
+- vos fichiers de profil ne sont pas modifiés : le script affiche la ligne à y ajouter pour retrouver ces outils
+  dans vos prochains terminaux, et `./init.sh` les retrouve seul.
+
+Si `gh` n'est pas connecté, il propose de lancer `gh auth login`. C'est `gh` qui mène la connexion : il range votre
+jeton dans le trousseau du système (sur un Linux sans trousseau : en clair, dans `~/.config/gh/hosts.yml`) et vous
+propose de faire passer git par lui (`~/.gitconfig`). Le script, lui, n'écrit hors du nouveau dossier que dans
+`~/.local/bin`.
+
+**Le poste seul**, sans créer de projet (dans un dépôt du modèle : `./demarrer.sh --prerequis`) :
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/aslon/homelab-tenant-template/main/demarrer.sh) --prerequis
+```
 
 **Sans téléchargement, en deux lignes**, pour le même résultat :
 
@@ -274,7 +295,8 @@ création : le cluster ne peut pas la télécharger. Une image contient votre co
 - **code public** (dépôt public) : votre profil ou organisation → **Packages** → `<projet>` → **Package settings →
   Change visibility → Public** ;
 - **code non public** (le cas d'un dépôt privé) : gardez-la privée et donnez au cluster un jeton de lecture scellé.
-  Une fois : créez un compte machine en lecture sur le paquet, installez `kubeseal`, puis lancez
+  Une fois : créez un compte machine en lecture sur le paquet, installez `kubeseal` (`./demarrer.sh --prerequis` le
+  propose), puis lancez
   `./init.sh --registre <compte-machine>`, qui demande le jeton de ce compte
   ([pas à pas](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/usage.md#image-publique-ou-privée)).
 

@@ -27,8 +27,17 @@
 # INIT_GH : commande à la place de gh ; INIT_GUICHET : dépôt du guichet à la place d'aslon/guichet (tests hors ligne).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+# Outils posés par demarrer.sh dans ~/.local/bin (ADR-069) : le dossier passe en tête du PATH quand la commande du
+# PATH manque ou ne tourne pas (raccourci d'un gestionnaire de versions sans version réglée, par exemple).
+# Un gh du PATH qui tourne est gardé par son chemin complet : un autre gh de ~/.local/bin ne passe pas devant lui.
+GH_DU_PATH=""; ! gh --version </dev/null >/dev/null 2>&1 || GH_DU_PATH="$(command -v gh)"
+for outil in gh kubeseal; do
+  if ! "$outil" --version </dev/null >/dev/null 2>&1 && "$HOME/.local/bin/$outil" --version </dev/null >/dev/null 2>&1; then
+    PATH="$HOME/.local/bin:$PATH"; break
+  fi
+done
 [ "${1:-}" != --registre ] || { shift; exec .github/scripts/registre.sh "$@"; }
-GH="${INIT_GH:-gh}"
+GH="${INIT_GH:-${GH_DU_PATH:-gh}}"
 GUICHET="${INIT_GUICHET:-aslon/guichet}"
 CURL="${INIT_CURL:-curl}"
 usage() { echo "usage: ./init.sh <projet> [app] [--gh [--cles <fichier> | --demande]] ; projet : minuscules et chiffres, le nom donné à l'admin${1:+ ($1)}" >&2; exit 2; }
@@ -54,7 +63,7 @@ LOGIN_RE='^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'
 minuscules() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 if [ "$SANS_ARG" = 1 ]; then
   command -v "$GH" >/dev/null ||
-    { echo "gh introuvable : https://cli.github.com, puis gh auth login. Sans gh : ./init.sh <projet> (README, étapes à la main)" >&2; exit 1; }
+    { echo "gh introuvable : ./demarrer.sh --prerequis l'installe et le connecte (ou https://cli.github.com, puis gh auth login). Sans gh : ./init.sh <projet> (README, étapes à la main)" >&2; exit 1; }
   "$GH" auth status >/dev/null 2>&1 || { echo "gh n'est pas connecté : gh auth login" >&2; exit 1; }
   moi="$("$GH" api user --jq .login 2>/dev/null || true)"
   [[ "$moi" =~ $LOGIN_RE ]] || { echo "compte connecté à gh illisible (gh auth status)" >&2; exit 1; }
@@ -145,7 +154,7 @@ if [ "$DEMANDE" = 1 ]; then
     { echo "app « $APP » : le guichet demande des minuscules, chiffres et tirets, une lettre en tête, 2 à 31 caractères" >&2; exit 2; }
 fi
 if [ "$AVEC_GH" = 1 ]; then
-  command -v "$GH" >/dev/null || { echo "gh introuvable : https://cli.github.com, puis gh auth login" >&2; exit 1; }
+  command -v "$GH" >/dev/null || { echo "gh introuvable : ./demarrer.sh --prerequis l'installe et le connecte (ou https://cli.github.com, puis gh auth login)" >&2; exit 1; }
   "$GH" auth status >/dev/null 2>&1 || { echo "gh n'est pas connecté : gh auth login" >&2; exit 1; }
   # Adresse brute d'origin (git config, pas git remote get-url : un insteadOf ne la change pas).
   origine="$(git config --get remote.origin.url || true)"
@@ -168,9 +177,12 @@ if [ "$AVEC_GH" = 1 ]; then
   echo "dépôt $DEPOT (admin) ; commits au nom de $(git config user.name || echo '?') <$courriel>"
 fi
 if [ "$DEMANDE" = 1 ]; then
-  for outil in kubeseal ssh-keygen; do
-    command -v "$outil" >/dev/null || { echo "$outil introuvable (kubeseal : brew install kubeseal, ou https://github.com/bitnami-labs/sealed-secrets/releases)" >&2; exit 1; }
-  done
+  command -v ssh-keygen >/dev/null || { echo "ssh-keygen introuvable (paquet openssh-client)" >&2; exit 1; }
+  # --version, pas « command -v » : un raccourci de mise ou d'asdf sans version réglée existe mais ne tourne pas.
+  command -v kubeseal >/dev/null ||
+    { echo "kubeseal introuvable : ./demarrer.sh --prerequis l'installe (sans sudo, dans ~/.local/bin), ou https://github.com/bitnami-labs/sealed-secrets/releases ; puis relancez ./init.sh" >&2; exit 1; }
+  kubeseal --version </dev/null >/dev/null 2>&1 ||
+    { echo "kubeseal est dans le PATH mais ne tourne pas ($(command -v kubeseal)) : ./demarrer.sh --prerequis l'installe (sans sudo, dans ~/.local/bin) ; puis relancez ./init.sh" >&2; exit 1; }
   for env in dev prod; do
     [ -f ".github/homelab/sealing-$env.pem" ] ||
       { echo ".github/homelab/sealing-$env.pem absent : mettez à jour la chaîne de livraison (avertissement « Chaîne de livraison à mettre à jour »)" >&2; exit 1; }
