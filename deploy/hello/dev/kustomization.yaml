@@ -19,4 +19,4 @@ patches:
     patch: |
       - op: replace
         path: /spec/rules/0/host
-        value: hello-dev.alson-lab.fr
+        value: hello.alson-dev.fr

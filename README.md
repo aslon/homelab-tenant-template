@@ -9,7 +9,7 @@ l'image, livraison en dev, version, mise en production. Vous faites le chemin co
 
 Trois jalons, dans l'ordre :
 
-1. **La page d'exemple en dev** (étapes 1 à 3), sur `https://<projet>-dev.alson-lab.fr`.
+1. **La page d'exemple en dev** (étapes 1 à 3), sur `https://<projet>.alson-dev.fr`.
 2. **L'app d'exemple livrée en dev toute seule**, à chaque fusion (étapes 4 et 5).
 3. **La production** (étape 6), sur `https://<projet>.alson-lab.fr`.
 
@@ -23,7 +23,7 @@ Tout n'est pas obligatoire. Ce que vous risquez en sautant un geste :
 | Étape 1 : autoriser les workflows à ouvrir des PR | **Obligatoire** pour livrer votre code | Chaque livraison s'arrête à l'ouverture de sa PR |
 | Étape 3 : protéger `main` (avec un compte GitHub gratuit : sur un dépôt public seulement) | **Recommandé** | Une poussée ou une fusion sans relecture ni vérification part en production |
 | Étape 4 : visibilité de l'image | **Obligatoire** pour livrer votre code | Le cluster ne peut pas télécharger l'image |
-| Étape 6 : production | Quand vous êtes prêts | Votre app reste en dev, visible de vos membres seulement |
+| Étape 6 : production | Quand vous êtes prêts | Votre app reste en dev, visible des seules personnes admises sur le homelab |
 | `kubectl` sur votre poste | Facultatif | Rien : le check de la PR fait la même vérification |
 
 > **Fusionner sur `main`, c'est déployer.** Dev et prod sont deux dossiers, pas deux branches : le cluster dev lit
@@ -68,7 +68,7 @@ L'app d'exemple n'en utilise qu'une fraction. S'il vous faut plus, ou autre chos
 **Vous recevez :**
 
 - un fichier `cles-<projet>.pub` : vos deux **clés de déploiement**, une par cluster (étape 1) ;
-- vos adresses : `https://<projet>-dev.alson-lab.fr` (dev), `https://<projet>.alson-lab.fr` (prod) et
+- vos adresses : `https://<projet>.alson-dev.fr` (dev), `https://<projet>.alson-lab.fr` (prod) et
   `https://argocd-dev.alson-lab.fr` ;
 - un fichier `homelab-dev-<projet>.yaml`, facultatif : il sert à lire l'état de vos apps de dev en ligne de commande.
 
@@ -186,7 +186,7 @@ git push -u origin premiere-livraison
 3. **Fusionnez la PR.**
 4. **Attendez le message de l'admin** : il déclare votre projet de son côté. Avant ce message, ni la page ni Argo CD
    ne s'ouvrent : c'est normal.
-5. **Ouvrez `https://<projet>-dev.alson-lab.fr`.** La première fois :
+5. **Ouvrez `https://<projet>.alson-dev.fr`.** La première fois :
    - l'écran Cloudflare Access propose deux boutons : choisissez **Authentik** (« Google » est réservé aux admins) ;
    - connectez-vous avec le compte **GitHub** que vous avez donné à l'admin ;
    - Authentik vous fait enregistrer un second facteur : une application de codes, ou Touch ID, Windows Hello, une
@@ -200,7 +200,7 @@ Authentik », même connexion une seconde fois), votre app `<projet>-<projet>` e
 
 **Pas de page dix minutes après le message de l'admin ?** Cherchez votre message d'erreur dans le
 [dépannage](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#dépannage) : « That account does
-not have access », « Could not resolve host », `ComparisonError`.
+not have access », « 404 page not found », `ComparisonError`.
 
 **Deux croix rouges dans l'onglet Actions : c'est normal à ce stade.** Votre page est en ligne. Ces deux workflows
 servent à livrer votre code, et ne sont pas encore réglés :
@@ -219,8 +219,7 @@ GitHub peut vous envoyer un courriel pour chacun de ces échecs : ignorez-les.
 Le dossier `app/` contient une petite app Python : une page, une adresse `/health`, ses tests, son `Dockerfile`. À
 partir d'ici, le workflow **livrer** la construit et la met en dev à chaque fusion. Un réglage, une seule fois.
 
-L'admin a déjà activé le test automatique de dev (`smoke: true`) : **livrer** peut vérifier que dev répond, sans
-connexion.
+En dev, `/health` répond sans connexion : **livrer** peut vérifier que dev répond.
 
 ### La visibilité de l'image
 
@@ -247,7 +246,7 @@ App à créer. Elle reste possible en repli, si GitHub change ce fonctionnement 
 1. Changez `app/` (par exemple le message de `app/main.py`), ouvrez une PR, fusionnez-la.
 2. Onglet **Actions** : le run **livrer** enchaîne les tests, la construction de l'image, une PR « dev: … » fusionnée
    toute seule, la vérification de dev, puis la proposition d'une version. Comptez 5 à 10 minutes.
-3. Run vert : `https://<projet>-dev.alson-lab.fr` affiche votre changement.
+3. Run vert : `https://<projet>.alson-dev.fr` affiche votre changement.
 
 Run rouge ? Ouvrez-le, lisez l'étape en échec, puis cherchez son message dans le
 [dépannage](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#dépannage) (lignes « livrer : … »).
