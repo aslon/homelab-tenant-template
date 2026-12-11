@@ -35,23 +35,11 @@ Tout n'est pas obligatoire. Ce que vous risquez en sautant un geste :
 
 ## Avant de commencer
 
-**Ordre conseillé** : créez d'abord votre dépôt ([en une commande](#en-une-commande-recommandé)), puis envoyez la
-demande avec son nom exact ; à la réponse de l'admin, relancez la commande avec le fichier de clés reçu.
+**Une fois, avant votre premier projet : envoyez votre compte GitHub à l'admin du homelab**, par message. Il vous
+admet sur le homelab et vous répond. Ensuite, vous ouvrez vos projets vous-même.
 
-**Envoyez cette demande à l'admin du homelab**, par message : copiez le bloc, remplacez les valeurs d'exemple.
-
-```yaml
-nom: monprojet                # le nom de votre projet et de son app : minuscules et chiffres, sans tiret
-depot: git@github.com:<vous>/monprojet-deploy.git   # <projet>-deploy ; vous le créez à l'étape 1
-depot_public: non             # oui = dépôt public (voir l'étape 1 avant de choisir)
-image_publique: non           # oui = image publique, votre code y est lisible (étape 4)
-membres:                      # le compte GitHub de chaque membre
-  - alice
-prod_ouverte_a_tous: oui      # non = réservée à vos membres, connexion exigée
-besoins_particuliers: aucun   # sinon, décrivez-les (voir le tableau)
-```
-
-Chaque app dispose d'office de ceci, en dev comme en prod :
+**Le projet standard** s'ouvre par le [guichet](#le-guichet) : vous en êtes le seul membre, sa prod est ouverte à
+tout Internet, et son app dispose d'office de ceci, en dev comme en prod :
 
 | | D'office |
 |---|---|
@@ -62,48 +50,67 @@ Chaque app dispose d'office de ceci, en dev comme en prod :
 | Sorties vers Internet | ports 80 et 443 |
 | Images | `docker.io`, `ghcr.io`, `quay.io`, `registry.k8s.io`, `rg.fr-par.scw.cloud` |
 
-L'app d'exemple n'en utilise qu'une fraction. S'il vous faut plus, ou autre chose, écrivez-le dans
-`besoins_particuliers` : l'admin vous répond avant de créer le projet.
+L'app d'exemple n'en utilise qu'une fraction.
 
-**Vous recevez :**
+**Il vous faut autre chose ?** D'autres membres, une prod réservée à vos membres, plus de ressources : `./init.sh`
+vous pose les questions et écrit votre demande dans un fichier, que vous envoyez à l'admin. Il vous répond avant de
+créer le projet, puis vous remet un fichier `cles-<projet>.pub` : vos deux **clés de déploiement**, une par cluster
+(étape 1).
 
-- un fichier `cles-<projet>.pub` : vos deux **clés de déploiement**, une par cluster (étape 1) ;
-- vos adresses : `https://<projet>.alson-dev.fr` (dev), `https://<projet>.alson-lab.fr` (prod) et
-  `https://argocd-dev.alson-lab.fr` ;
-- un fichier `homelab-dev-<projet>.yaml`, facultatif : il sert à lire l'état de vos apps de dev en ligne de commande.
+**Vos adresses**, dans les deux cas : `https://<projet>.alson-dev.fr` (dev), `https://<projet>.alson-lab.fr` (prod)
+et `https://argocd-dev.alson-lab.fr`. L'admin ouvre dev et la prod en une fois : ensuite, vous êtes autonomes.
 
-**C'est la seule demande à faire.** L'admin ouvre dev et la prod en une fois, avec le test automatique de dev.
-Ensuite, vous êtes autonomes.
+**Une autre app ?** Un projet, c'est un dépôt et une app : une autre app est un autre projet, dans un nouveau dépôt.
+Relancez la même ligne, avec un autre nom.
 
-**Une autre app ?** Un projet, c'est un dépôt et une app. Refaites une demande : même formulaire, mêmes membres,
-un autre nom, et un nouveau dépôt créé depuis ce modèle.
+Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux), [`gh`](https://cli.github.com) connecté
+(`gh auth login`) sur le compte donné à l'admin, et
+[`kubeseal`](https://github.com/bitnami-labs/sealed-secrets#kubeseal) (pour le guichet, et pour une image privée à
+l'étape 4).
 
-Sur votre poste : `git`, `bash` et `perl` (présents sur macOS et Linux), [`gh`](https://cli.github.com) pour la voie
-en une commande, et [`kubeseal`](https://github.com/bitnami-labs/sealed-secrets#kubeseal) pour une image privée
-(étape 4).
+## En une ligne (recommandé)
 
-## En une commande (recommandé)
+Depuis le dossier où vous rangez vos dépôts :
 
-Avec `gh` connecté (`gh auth login`) sur le compte qui possédera le dépôt :
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/aslon/homelab-tenant-template/main/demarrer.sh)
+```
+
+Le script demande le nom du projet et la visibilité du dépôt, crée `<vous>/<projet>-deploy` depuis ce modèle, le
+clone, puis lance `./init.sh`. Il n'installe rien et ne touche à rien d'autre que ce nouveau dossier.
+
+**Sans téléchargement, en deux lignes**, pour le même résultat :
 
 ```bash
 gh repo create <vous>/<projet>-deploy --template aslon/homelab-tenant-template --private --clone
-cd <projet>-deploy && ./init.sh <projet> --gh
+cd <projet>-deploy && ./init.sh
 ```
 
-`./init.sh --gh` fait les étapes 1 à 3 ci-dessous, sauf ce qui demande l'admin, et s'arrête avant toute fusion :
+Pour relire le script avant de le lancer : `curl -fsSLo demarrer.sh https://raw.githubusercontent.com/aslon/homelab-tenant-template/main/demarrer.sh`, puis `bash demarrer.sh`.
+
+`./init.sh` pose trois questions au plus :
+
+1. le nom du projet, proposé d'après le dépôt ;
+2. si le projet est standard ;
+3. pour un projet standard, si l'admin a confirmé votre compte. Sinon il s'arrête sans rien écrire et vous dit quoi
+   lui envoyer.
+
+Puis il fait les étapes 1 à 3 ci-dessous, sauf ce qui revient à l'admin, et s'arrête avant toute fusion :
 
 - il personnalise le dépôt (étape 2) ;
 - il protège `main` (ruleset de l'étape 3) ;
 - il règle Actions (étape 1, point 3) ;
-- il ouvre la première PR, après votre confirmation.
+- il ouvre la première PR, après votre confirmation ;
+- **projet standard** : il crée et pose les clés de déploiement, puis dépose votre demande au [guichet](#le-guichet) ;
+- **autre projet** : il demande les membres, l'image, la prod et vos besoins, et écrit `demande-<projet>.yaml` à
+  côté du dépôt, à envoyer à l'admin.
 
-Il affiche ensuite ce qui reste à faire. Relancé, il ne refait rien.
+Relancé, `./init.sh` ne repose pas les questions : il dit où vous en êtes.
 
 **Dépôt privé : GitHub Pro recommandé** (≈ 4 $/mois). Sans lui, GitHub refuse la protection de `main` : `init.sh` le
 dit par un avertissement, à recopier à l'admin, et continue.
 
-**À la réponse de l'admin**, avec le fichier de clés reçu :
+**Projet hors guichet, à la réponse de l'admin**, avec le fichier de clés reçu :
 
 ```bash
 ./init.sh <projet> --gh --cles ~/Downloads/cles-<projet>.pub
@@ -115,6 +122,43 @@ lecture seule. Ensuite : fusionnez la PR (étape 3, point 3) et suivez l'étape 
 
 Les étapes 1 à 3 décrivent les mêmes gestes à la main.
 
+## Le guichet
+
+Le guichet ouvre un projet standard sans échange de clés : `./init.sh` dépose votre demande, l'admin la valide.
+
+| | Limite |
+|---|---|
+| Apps par personne, tous projets confondus | 3, sauf accord de l'admin |
+| Demandes | une par personne et par jour |
+| Nom du projet | minuscules et chiffres, une lettre en tête, 2 à 31 caractères |
+| Dépôt | `<projet>-deploy`, sur le compte qui dépose la demande : le guichet ne lit que cette adresse |
+
+Après votre confirmation, `./init.sh` :
+
+- crée les deux clés de déploiement et pose leurs clés publiques sur votre dépôt, en lecture seule ;
+- scelle chaque clé privée pour son cluster : elle ne quitte pas votre poste et n'y reste pas ;
+- dépose la demande sur le [guichet](https://github.com/aslon/guichet).
+
+**Le guichet est un dépôt public.** Votre demande y montre le nom du projet, celui de l'app, votre compte GitHub et
+les deux valeurs scellées. N'y collez jamais une clé privée.
+
+Ensuite :
+
+1. **Ne modifiez pas la demande et ne la commentez pas** : elle serait refusée, et il faudrait en déposer une
+   nouvelle.
+2. **Fusionnez la PR de votre dépôt** quand le check **homelab / verifier** dit OK.
+3. **Attendez l'admin** : il relit la demande et la valide. Ce n'est pas immédiat.
+4. **Relancez `./init.sh`** quand vous voulez : il dit où en est la demande, sans rien changer. Dès que
+   `https://<projet>.alson-dev.fr` répond, il propose de fermer la demande : répondez `o`.
+
+Résultat : la page « Bonjour depuis le homelab » s'affiche sur `https://<projet>.alson-dev.fr` (première connexion :
+étape 3, point 5). La suite commence à l'étape 4.
+
+**Demande refusée ?** L'admin la ferme, avec le motif. Supprimez les clés `argocd-dev` et `argocd-prod` de votre dépôt
+(**Settings → Deploy keys**), corrigez, puis relancez `./init.sh` : il dépose une nouvelle demande.
+
+Sans les questions : `./init.sh <projet> --gh --demande` fait la même chose.
+
 ## 1. Créer votre dépôt
 
 1. **Créer le dépôt.** En haut de cette page : **Use this template → Create a new repository**. Nom :
@@ -124,7 +168,8 @@ Les étapes 1 à 3 décrivent les mêmes gestes à la main.
    Un dépôt **public** applique la protection de `main` (étape 3), même avec un compte GitHub gratuit. Un dépôt
    **privé** ne l'applique qu'avec un plan payant (Pro, Team ou Enterprise) : en gratuit, GitHub refuse même de
    l'enregistrer (« Upgrade to GitHub Pro »), et une fusion sans PR ni vérification partirait en production.
-2. **Donner au homelab le droit de lire le dépôt.** Dans le nouveau dépôt : **Settings → Deploy keys → Add deploy
+2. **Donner au homelab le droit de lire le dépôt** (projet hors guichet ; par le guichet, `./init.sh` l'a fait).
+   Dans le nouveau dépôt : **Settings → Deploy keys → Add deploy
    key**. Collez la première ligne du fichier `cles-<projet>.pub` reçu, laissez « Allow write access » **décoché**,
    validez. Recommencez avec la seconde.
 3. **Autoriser les workflows à ouvrir des PR.** **Settings → Actions → General → Workflow permissions** : cochez
@@ -184,8 +229,8 @@ git push -u origin premiere-livraison
 
    Vérifier : `gh api repos/<vous>/<projet>-deploy/rules/branches/main` liste les règles ; `[]` veut dire aucune.
 3. **Fusionnez la PR.**
-4. **Attendez le message de l'admin** : il déclare votre projet de son côté. Avant ce message, ni la page ni Argo CD
-   ne s'ouvrent : c'est normal.
+4. **Attendez l'admin** : il valide votre demande du guichet (`./init.sh` relancé dit où elle en est), ou, hors
+   guichet, il vous écrit que c'est ouvert. Avant, ni la page ni Argo CD ne s'ouvrent : c'est normal.
 5. **Ouvrez `https://<projet>.alson-dev.fr`.** La première fois :
    - l'écran Cloudflare Access propose deux boutons : choisissez **Authentik** (« Google » est réservé aux admins) ;
    - connectez-vous avec le compte **GitHub** que vous avez donné à l'admin ;
@@ -198,7 +243,7 @@ Résultat : la page « Bonjour depuis le homelab » s'affiche. Sur `https://argo
 Authentik », même connexion une seconde fois), votre app `<projet>-<projet>` est **Synced** (à jour avec `main`) et
 **Healthy** (elle tourne).
 
-**Pas de page dix minutes après le message de l'admin ?** Cherchez votre message d'erreur dans le
+**Pas de page dix minutes après la réponse de l'admin ?** Cherchez votre message d'erreur dans le
 [dépannage](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#dépannage) : « That account does
 not have access », « 404 page not found », `ComparisonError`.
 

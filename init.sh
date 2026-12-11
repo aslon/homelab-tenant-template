@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # Personnalise le modèle pour votre projet, une fois, juste après la création du dépôt :
+#   ./init.sh                     (ADR-068, le plus simple : aucun argument, il pose les questions)
+#     Nom du projet (proposé d'après origin), puis : projet standard (vous seul membre, prod ouverte, ressources
+#     d'office) ? Si oui, il enchaîne sur --gh --demande (le guichet), une fois votre compte admis par l'admin.
+#     Sinon il demande les membres, l'image, la prod et vos besoins, écrit ../demande-<projet>.yaml (à envoyer à
+#     l'admin) et enchaîne sur --gh. La voie choisie est notée dans la configuration git du dépôt
+#     (homelab.voie) : relancé, il ne repose pas les questions et dit où vous en êtes.
 #   ./init.sh <projet> [app]      (app : le nom du projet par défaut ; un projet = un dépôt = une app)
 #     Remplace monprojet et hello dans deploy/, .github/ et app/, renomme deploy/hello en deploy/<app>. Rien d'autre :
 #     relisez le diff (git diff), puis commitez. Relancé avec les mêmes noms, il ne change rien.
@@ -8,12 +14,14 @@
 #     GitHub (--cles, le fichier reçu de l'admin), protège main (ruleset), règle Actions (PR de livraison permises,
 #     jeton par défaut en lecture), ouvre la première PR après confirmation. Rien n'est fusionné. Relancé, il n'écrit
 #     rien de plus : à relancer avec --cles à la réception du message de l'admin.
-#   ./init.sh <projet> [app] --gh --demande      (ADR-066 § 4, à la place de --cles : seulement quand l'admin vous a
-#     dit que le guichet est ouvert, et si vous avez déjà un projet sur la plateforme)
+#   ./init.sh <projet> [app] --gh --demande      (ADR-066 § 4, à la place de --cles : une fois votre compte admis
+#     par l'admin ; README, « Le guichet »)
 #     Crée lui-même les deux clés de déploiement (dev, prod), pose les clés publiques sur le dépôt en lecture seule,
 #     scelle chaque clé privée pour son cluster (kubeseal, .github/homelab/sealing-<env>.pem) et dépose la demande de
 #     projet sur le guichet (issue publique : projet, app, deux valeurs scellées). Aucune clé privée ne quitte ce
-#     poste ni n'y reste. Confirmation avant toute écriture ; relancé, il dit où en est la demande, sans rien écrire.
+#     poste ni n'y reste. Confirmation avant toute écriture. Relancé, il dit où en est la demande ; quand le projet
+#     est ouvert (https://<app>.alson-dev.fr/health ne rend plus le 404 de la plateforme), il propose de fermer la
+#     demande, et n'écrit rien d'autre.
 #   ./init.sh --registre <compte-machine>   jeton de lecture d'une image privée, scellé pour dev et prod (après le
 #                                           premier run livrer, puis à chaque renouvellement : .github/scripts/registre.sh)
 # INIT_GH : commande à la place de gh ; INIT_GUICHET : dépôt du guichet à la place d'aslon/guichet (tests hors ligne).
@@ -22,8 +30,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 [ "${1:-}" != --registre ] || { shift; exec .github/scripts/registre.sh "$@"; }
 GH="${INIT_GH:-gh}"
 GUICHET="${INIT_GUICHET:-aslon/guichet}"
+CURL="${INIT_CURL:-curl}"
 usage() { echo "usage: ./init.sh <projet> [app] [--gh [--cles <fichier> | --demande]] ; projet : minuscules et chiffres, le nom donné à l'admin${1:+ ($1)}" >&2; exit 2; }
-TEAM="" APP="" AVEC_GH=0 CLES="" DEMANDE=0
+TEAM="" APP="" AVEC_GH=0 CLES="" DEMANDE=0 FICHIER_DEMANDE=""
+SANS_ARG=0; [ $# -gt 0 ] || SANS_ARG=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --gh) AVEC_GH=1 ;;
@@ -38,6 +48,87 @@ APP="${APP:-$TEAM}"
 [ -z "$CLES" ] || [ "$AVEC_GH" = 1 ] || usage "--cles va avec --gh"
 [ "$DEMANDE" = 0 ] || [ "$AVEC_GH" = 1 ] || usage "--demande va avec --gh"
 [ "$DEMANDE" = 0 ] || [ -z "$CLES" ] || usage "--demande ou --cles, pas les deux : avec --demande, les clés sont créées ici"
+
+# Mode à questions (ADR-068 § 3) : aucune option à connaître. Sans réponse (entrée fermée), rien n'est écrit.
+LOGIN_RE='^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'
+minuscules() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
+if [ "$SANS_ARG" = 1 ]; then
+  command -v "$GH" >/dev/null ||
+    { echo "gh introuvable : https://cli.github.com, puis gh auth login. Sans gh : ./init.sh <projet> (README, étapes à la main)" >&2; exit 1; }
+  "$GH" auth status >/dev/null 2>&1 || { echo "gh n'est pas connecté : gh auth login" >&2; exit 1; }
+  moi="$("$GH" api user --jq .login 2>/dev/null || true)"
+  [[ "$moi" =~ $LOGIN_RE ]] || { echo "compte connecté à gh illisible (gh auth status)" >&2; exit 1; }
+  origine="$(git config --get remote.origin.url || true)"
+  [[ "$origine" =~ ^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$ ]] ||
+    { echo "origin « $origine » : dépôt GitHub attendu (gh repo create … --clone, README)" >&2; exit 1; }
+  depot_q="${BASH_REMATCH[2]}/${BASH_REMATCH[3]%.git}"
+  propose=""; if [[ "${depot_q#*/}" =~ ^([a-z][a-z0-9]{1,30})-deploy$ ]]; then propose="${BASH_REMATCH[1]}"; fi
+  if [ -n "$propose" ]; then printf 'Nom du projet [%s] : ' "$propose"; else printf 'Nom du projet : '; fi
+  read -r TEAM || TEAM=""
+  TEAM="${TEAM:-$propose}"
+  [[ "$TEAM" =~ ^[a-z][a-z0-9]{1,30}$ ]] ||
+    { echo "nom « $TEAM » refusé : minuscules et chiffres, une lettre en tête, 2 à 31 caractères" >&2; exit 2; }
+  FICHIER_DEMANDE="$(cd .. && pwd)/demande-$TEAM.yaml"
+  voie="$(git config --get homelab.voie || true)"
+  case "$voie" in
+    guichet) echo "voie déjà choisie pour ce dépôt : le guichet. Reprise." ;;
+    admin) echo "voie déjà choisie pour ce dépôt : la demande à l'admin ($FICHIER_DEMANDE). Reprise." ;;
+    *)
+      printf 'Projet standard (vous seul membre, prod ouverte à tout Internet, ressources d'\''office) ? [O/n] '
+      read -r rep || rep=""
+      case "$rep" in
+        "" | o | O)
+          echo "Le guichet ne sert que les comptes GitHub que l'admin a admis sur le homelab."
+          printf 'L'\''admin vous a-t-il confirmé que le compte %s est admis ? [o/N] ' "$moi"
+          read -r rep || rep=""
+          if [ "$rep" != o ] && [ "$rep" != O ]; then
+            echo "Envoyez votre compte GitHub ($moi) à l'admin. À sa réponse, relancez ./init.sh : rien n'est écrit d'ici là."
+            exit 0
+          fi
+          voie="guichet" ;;
+        n | N)
+          printf 'Image de votre app publique (votre code y est lisible) ? [o/N] '
+          read -r rep || rep=""
+          image=non; if [ "$rep" = o ] || [ "$rep" = O ]; then image=oui; fi
+          printf 'Comptes GitHub des autres membres, séparés par des espaces (Entrée : vous seul) : '
+          IFS=' ' read -r -a autres || true
+          membres="$moi"
+          for m in ${autres[@]+"${autres[@]}"}; do
+            [[ "$m" =~ $LOGIN_RE ]] || { echo "compte « $m » : lettres, chiffres et tirets. Rien n'est écrit." >&2; exit 2; }
+            vrai="$("$GH" api "users/$m" --jq .login 2>/dev/null)" && [[ "$vrai" =~ $LOGIN_RE ]] ||
+              { echo "compte GitHub « $m » introuvable : rien n'est écrit" >&2; exit 1; }
+            case " $(minuscules "$membres") " in *" $(minuscules "$vrai") "*) ;; *) membres="$membres $vrai" ;; esac
+          done
+          printf 'Prod ouverte à tout Internet (n : réservée à vos membres, connexion exigée) ? [O/n] '
+          read -r rep || rep=""
+          prod=oui; if [ "$rep" = n ] || [ "$rep" = N ]; then prod=non; fi
+          printf 'Besoins particuliers, en une ligne (Entrée : aucun) : '
+          read -r besoins || besoins=""
+          # Texte libre : sans caractère de contrôle, borné, écrit entre guillemets doubles échappés.
+          besoins="$(printf '%s' "$besoins" | tr -d '[:cntrl:]' | cut -c1-300)"
+          besoins="${besoins:-aucun}"; besoins="${besoins//\\/\\\\}"; besoins="${besoins//\"/\\\"}"
+          public=non; if [ "$("$GH" api "repos/$depot_q" --jq .private 2>/dev/null || true)" = false ]; then public=oui; fi
+          if [ -e "$FICHIER_DEMANDE" ]; then echo "$FICHIER_DEMANDE existe déjà : gardé tel quel (supprimez-le pour le refaire)."
+          else
+            {
+              echo "nom: $TEAM"
+              echo "depot: git@github.com:$depot_q.git"
+              echo "depot_public: $public"
+              echo "image_publique: $image"
+              echo "membres:"
+              for m in $membres; do echo "  - $m"; done
+              echo "prod_ouverte_a_tous: $prod"
+              echo "besoins_particuliers: \"$besoins\""
+            } >"$FICHIER_DEMANDE"
+            echo "demande écrite : $FICHIER_DEMANDE (hors du dépôt : elle ne part dans aucune PR)"
+          fi
+          voie="admin" ;;
+        *) echo "réponse « $rep » : o ou n. Rien n'est écrit." >&2; exit 2 ;;
+      esac
+      git config homelab.voie "$voie" ;;
+  esac
+  APP="$TEAM"; AVEC_GH=1; if [ "$voie" = guichet ]; then DEMANDE=1; fi
+fi
 N=3; [ "$AVEC_GH" = 0 ] || N=7
 i=0; etape() { i=$((i + 1)); echo "[$i/$N] $1"; }
 
@@ -117,6 +208,21 @@ if [ "$AVEC_GH" = 0 ]; then
   exit 0
 fi
 
+# Projet ouvert ? Une seule sonde, sans attente. /health de dev est le seul chemin joignable sans connexion (ADR-066
+# § 2) : tant que le projet n'est pas ouvert, la plateforme y répond « 404 page not found » ; ouvert, c'est l'app qui
+# répond (200, ou son propre 404 : la page d'exemple n'a pas de /health). Tout le reste (injoignable, redirection,
+# erreur 5xx) compte pour « pas encore ».
+projet_ouvert() {
+  local rendu code corps
+  rendu="$("$CURL" -s -m 15 -w '\n%{http_code}' "https://$APP.alson-dev.fr/health" 2>/dev/null)" || return 1
+  code="${rendu##*$'\n'}"; corps="${rendu%$'\n'*}"
+  case "$code" in
+    200) return 0 ;;
+    404) [ "$(tr -d '[:space:]' <<<"$corps")" != "404pagenotfound" ] ;;
+    *) return 1 ;;
+  esac
+}
+
 etape "Clés de déploiement$([ "$DEMANDE" = 0 ] || echo " et demande au guichet")"
 NUMERO="" ETAT=""
 if [ "$DEMANDE" = 1 ]; then
@@ -131,12 +237,29 @@ if [ "$DEMANDE" = 1 ]; then
   if [ -n "$ouverte" ]; then
     NUMERO="${ouverte%% *}"; ETAT=ouverte
     echo "demande n° $NUMERO déjà déposée : https://github.com/$GUICHET/issues/$NUMERO"
-    echo "elle attend l'admin. Ne la modifiez pas et ne la commentez pas : elle serait refusée."
+    if projet_ouvert; then
+      echo "votre projet est ouvert : https://$APP.alson-dev.fr répond."
+      printf 'Fermer la demande n° %s sur %s ? [o/N] ' "$NUMERO" "$GUICHET"
+      read -r rep || rep=""
+      if [ "$rep" != o ] && [ "$rep" != O ]; then echo "demande laissée ouverte : relancez la même commande pour la fermer."; ETAT=servie-ouverte
+      else
+        "$GH" issue close "$NUMERO" --repo "$GUICHET" >/dev/null ||
+          { echo "fermeture refusée par GitHub : fermez-la à la main, https://github.com/$GUICHET/issues/$NUMERO" >&2; exit 1; }
+        echo "demande n° $NUMERO fermée."; ETAT=servie
+      fi
+    else
+      echo "elle attend l'admin (https://$APP.alson-dev.fr ne répond pas encore). Ne la modifiez pas et ne la"
+      echo "commentez pas : elle serait refusée."
+    fi
   elif [ -n "$derniere" ] && [ "$nb_cles" = 2 ]; then
-    NUMERO="${derniere%% *}"; ETAT=close
-    echo "demande n° $NUMERO close, deux clés en lecture seule sur $DEPOT : rien à faire."
-    echo "Si elle a été refusée (lisez l'issue) : supprimez les clés argocd-dev et argocd-prod dans"
-    echo "https://github.com/$DEPOT/settings/keys, puis relancez la même commande pour en déposer une nouvelle."
+    NUMERO="${derniere%% *}"
+    if projet_ouvert; then ETAT=servie
+      echo "demande n° $NUMERO close, votre projet est ouvert (https://$APP.alson-dev.fr répond) : rien à faire."
+    else ETAT=close
+      echo "demande n° $NUMERO close, deux clés en lecture seule sur $DEPOT, et https://$APP.alson-dev.fr ne répond pas."
+      echo "Si elle a été refusée (lisez l'issue) : supprimez les clés argocd-dev et argocd-prod dans"
+      echo "https://github.com/$DEPOT/settings/keys, puis relancez la même commande pour en déposer une nouvelle."
+    fi
   elif grep -E '^argocd-(dev|prod) ' <<<"$posees" >/dev/null; then
     echo "des clés argocd-dev ou argocd-prod sont déjà posées sur $DEPOT, sans demande à votre nom pour $TEAM :" >&2
     echo "projet ouvert par une autre voie ? Sinon supprimez-les (https://github.com/$DEPOT/settings/keys), puis relancez." >&2
@@ -272,15 +395,18 @@ etape "Reste à faire"
 if [ "$DEMANDE" = 1 ]; then
   case "$ETAT" in
     ouverte) echo "  1. La demande n° $NUMERO attend l'admin : il lit la PR que le guichet prépare, puis la fusionne." ;;
-    close) echo "  1. La demande n° $NUMERO est close : servie, ou refusée (le motif est sur l'issue)." ;;
+    servie) echo "  1. La demande n° $NUMERO est servie et close : votre projet est ouvert." ;;
+    servie-ouverte) echo "  1. Votre projet est ouvert ; la demande n° $NUMERO reste à fermer (relancez la même commande)." ;;
+    close) echo "  1. La demande n° $NUMERO est close sans que le projet réponde : refusée (le motif est sur l'issue), ou pas encore déployée." ;;
     *) echo "  1. Aucune demande déposée : relancez la même commande pour la déposer." ;;
   esac
   echo "  2. Fusionner la PR de ce dépôt quand homelab / verifier dit OK."
-  echo "  3. Relancer la même commande dit où en est la demande, sans rien écrire."
+  echo "  3. Relancer $([ "$SANS_ARG" = 1 ] && echo "./init.sh" || echo "la même commande") dit où en est la demande, et propose de la fermer quand le projet est ouvert."
   echo "  4. Image privée : ./init.sh --registre <compte-machine> après le premier run livrer (README, étape 4)."
   exit 0
 fi
-echo "  1. Si ce n'est pas fait : la demande d'arrivée à l'admin (README), avec le nom exact $DEPOT."
+if [ -n "$FICHIER_DEMANDE" ] && [ -f "$FICHIER_DEMANDE" ]; then echo "  1. Envoyez à l'admin le fichier $FICHIER_DEMANDE : c'est votre demande."
+else echo "  1. Si ce n'est pas fait : la demande d'arrivée à l'admin (README), avec le nom exact $DEPOT."; fi
 [ -n "$CLES" ] || echo "  2. À la réception du message de l'admin : ./init.sh $TEAM $([ "$APP" = "$TEAM" ] || echo "$APP ")--gh --cles <fichier cles-$TEAM.pub>"
 echo "  3. Fusionner la PR quand homelab / verifier dit OK, puis attendre le message « c'est ouvert » de l'admin."
 echo "  4. Image privée : ./init.sh --registre <compte-machine> après le premier run livrer (README, étape 4)."
