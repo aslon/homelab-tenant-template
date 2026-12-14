@@ -167,8 +167,6 @@ main() {
   fi
   login="$("$GH" api user --jq .login 2>/dev/null || true)"
   [[ "$login" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]] || { echo "compte connecté à gh illisible (gh auth status)" >&2; exit 1; }
-  [ -n "$(git config user.email || true)" ] ||
-    { echo "git ne connaît pas votre adresse (elle signe vos commits) : git config --global user.email <adresse>, et user.name de même, puis relancez" >&2; exit 1; }
   echo "compte GitHub : $login ; git, perl, ssh-keygen, gh et kubeseal en place"
   if [ "$seul" = 1 ]; then echo "Poste prêt. Aucun projet n'est créé (--prerequis)."; exit 0; fi
 

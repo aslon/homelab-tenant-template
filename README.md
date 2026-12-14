@@ -268,15 +268,14 @@ Authentik », même connexion une seconde fois), votre app `<projet>-<projet>` e
 [dépannage](https://github.com/aslon/homelab-tenant-kit/blob/main/docs/reference.md#dépannage) : « That account does
 not have access », « 404 page not found », `ComparisonError`.
 
-**Deux croix rouges dans l'onglet Actions : c'est normal à ce stade.** Votre page est en ligne. Ces deux workflows
-servent à livrer votre code, et ne sont pas encore réglés :
+**Une croix rouge sur livrer dans l'onglet Actions : c'est normal à ce stade.** Votre page est en ligne. Le workflow
+**livrer** sert à livrer votre code, et n'est pas encore réglé : il a construit l'image de `app/`, mais elle est
+encore privée (« Image privée sans jeton »). Il s'arrête avant de la mettre en dev, la page d'exemple reste en place.
+Rien à faire : l'étape 4 règle l'image, puis relancez-le (**Re-run all jobs**). GitHub peut vous envoyer un courriel
+pour cet échec : ignorez-le.
 
-| Workflow en rouge | Pourquoi | Que faire |
-|---|---|---|
-| **fumee** | Il interroge une adresse `/health` que la page d'exemple n'a pas | Rien : il passe au vert à l'étape 5 |
-| **livrer** | Il a construit l'image de `app/`, mais elle est encore privée (« Image privée sans jeton ») : il s'arrête avant de la mettre en dev, la page d'exemple reste en place | Rien : l'étape 4 règle l'image, puis relancez-le (**Re-run all jobs**) |
-
-GitHub peut vous envoyer un courriel pour chacun de ces échecs : ignorez-les.
+Le workflow **fumee** reste vert : il ne vérifie rien tant que la page d'exemple est en place, et commence à votre
+première livraison.
 
 **Jalon : la page d'exemple est en dev.**
 

@@ -72,13 +72,17 @@ if [ "$SANS_ARG" = 1 ]; then
     { echo "origin « $origine » : dépôt GitHub attendu (gh repo create … --clone, README)" >&2; exit 1; }
   depot_q="${BASH_REMATCH[2]}/${BASH_REMATCH[3]%.git}"
   propose=""; if [[ "${depot_q#*/}" =~ ^([a-z][a-z0-9]{1,30})-deploy$ ]]; then propose="${BASH_REMATCH[1]}"; fi
-  if [ -n "$propose" ]; then printf 'Nom du projet [%s] : ' "$propose"; else printf 'Nom du projet : '; fi
-  read -r TEAM || TEAM=""
-  TEAM="${TEAM:-$propose}"
+  voie="$(git config --get homelab.voie || true)"
+  # Reprise (voie déjà notée) : le nom est celui du dépôt, la question n'est pas reposée.
+  if [ -n "$voie" ] && [ -n "$propose" ]; then TEAM="$propose"
+  else
+    if [ -n "$propose" ]; then printf 'Nom du projet [%s] : ' "$propose"; else printf 'Nom du projet : '; fi
+    read -r TEAM || TEAM=""
+    TEAM="${TEAM:-$propose}"
+  fi
   [[ "$TEAM" =~ ^[a-z][a-z0-9]{1,30}$ ]] ||
     { echo "nom « $TEAM » refusé : minuscules et chiffres, une lettre en tête, 2 à 31 caractères" >&2; exit 2; }
   FICHIER_DEMANDE="$(cd .. && pwd)/demande-$TEAM.yaml"
-  voie="$(git config --get homelab.voie || true)"
   case "$voie" in
     guichet) echo "voie déjà choisie pour ce dépôt : le guichet. Reprise." ;;
     admin) echo "voie déjà choisie pour ce dépôt : la demande à l'admin ($FICHIER_DEMANDE). Reprise." ;;
@@ -173,7 +177,17 @@ if [ "$AVEC_GH" = 1 ]; then
       { echo "git ne passe pas par gh pour github.com : gh auth setup-git" >&2; exit 1; }
   fi
   courriel="$(git config user.email || true)"
-  [ -n "$courriel" ] || { echo "git user.email vide : git config --global user.email <adresse>" >&2; exit 1; }
+  if [ -z "$courriel" ]; then
+    # Poste sans identité git : celle du compte GitHub connecté, réglée dans ce dépôt seulement (ADR-069 § 6).
+    # L'adresse est celle que GitHub attribue au compte : elle rattache les commits au compte sans publier d'adresse.
+    ident="$("$GH" api user --jq '[(.id | tostring), .login, (.name // "")] | join(";")' 2>/dev/null | tr -d '[:cntrl:]' || true)"
+    [[ "$ident" =~ ^([0-9]+)\;([A-Za-z0-9-]+)\;(.*)$ ]] ||
+      { echo "git n'a pas d'adresse et le compte connecté à gh est illisible : git config --global user.email <adresse>, puis relancez" >&2; exit 1; }
+    courriel="${BASH_REMATCH[1]}+${BASH_REMATCH[2]}@users.noreply.github.com"; nom="${BASH_REMATCH[3]:-${BASH_REMATCH[2]}}"
+    git config user.email "$courriel"
+    [ -n "$(git config user.name || true)" ] || git config user.name "$nom"
+    echo "git n'avait pas d'adresse sur ce poste : réglée pour ce dépôt seulement, d'après votre compte GitHub."
+  fi
   echo "dépôt $DEPOT (admin) ; commits au nom de $(git config user.name || echo '?') <$courriel>"
 fi
 if [ "$DEMANDE" = 1 ]; then
@@ -382,8 +396,12 @@ fi
 
 etape "Première PR"
 branche="init-$TEAM"
-url="$("$GH" pr list --repo "$DEPOT" --head "$branche" --state all --json url --jq '.[0].url // ""')"
-if [ -n "$url" ]; then echo "PR déjà ouverte : $url"
+# État de la PR de personnalisation : OPEN, MERGED ou CLOSED ; vide tant qu'elle n'existe pas.
+pr="$("$GH" pr list --repo "$DEPOT" --head "$branche" --state all --json url,state --jq '.[0] // empty | "\(.state) \(.url)"')"
+PR_ETAT="${pr%% *}"; url="${pr#* }"
+if [ "$PR_ETAT" = MERGED ]; then echo "PR déjà fusionnée : $url"
+elif [ "$PR_ETAT" = CLOSED ]; then echo "PR fermée sans être fusionnée : $url. Rouvrez-la sur GitHub, puis fusionnez-la."
+elif [ -n "$PR_ETAT" ]; then echo "PR déjà ouverte : $url"
 elif [ -z "$(git status --porcelain)" ] && [ "$(git rev-parse --abbrev-ref HEAD)" != "$branche" ]; then
   echo "rien à proposer (aucun changement)"
 else
@@ -399,7 +417,7 @@ else
     sortie="$(git push -q -u origin "$branche" 2>&1)" || { echo "$sortie" >&2; echo "push refusé : rien n'est ouvert" >&2; exit 1; }
     url="$("$GH" pr create --repo "$DEPOT" --base main --head "$branche" --title "Personnalisation du modèle pour $TEAM/$APP" \
       --body "Personnalisation par ./init.sh $TEAM $APP --gh (ADR-063). Le check homelab / verifier doit dire OK $APP/dev et OK $APP/prod.")"
-    echo "PR ouverte : $url"
+    echo "PR ouverte : $url"; PR_ETAT=OPEN
   fi
 fi
 
@@ -412,9 +430,15 @@ if [ "$DEMANDE" = 1 ]; then
     close) echo "  1. La demande n° $NUMERO est close sans que le projet réponde : refusée (le motif est sur l'issue), ou pas encore déployée." ;;
     *) echo "  1. Aucune demande déposée : relancez la même commande pour la déposer." ;;
   esac
-  echo "  2. Fusionner la PR de ce dépôt quand homelab / verifier dit OK."
-  echo "  3. Relancer $([ "$SANS_ARG" = 1 ] && echo "./init.sh" || echo "la même commande") dit où en est la demande, et propose de la fermer quand le projet est ouvert."
-  echo "  4. Image privée : ./init.sh --registre <compte-machine> après le premier run livrer (README, étape 4)."
+  # La suite ne liste que ce qui reste : une PR fusionnée, une demande servie et close ne sont plus à faire.
+  n=1
+  if [ "$PR_ETAT" != MERGED ]; then n=$((n + 1))
+    echo "  $n. Fusionner la PR de ce dépôt quand homelab / verifier dit OK : sans elle, votre projet reste vide, même ouvert par l'admin."
+  fi
+  if [ "$ETAT" != servie ]; then n=$((n + 1))
+    echo "  $n. Relancer $([ "$SANS_ARG" = 1 ] && echo "./init.sh" || echo "la même commande") dit où en est la demande, et propose de la fermer quand le projet est ouvert."
+  fi
+  echo "  $((n + 1)). Image privée : ./init.sh --registre <compte-machine> après le premier run livrer (README, étape 4)."
   exit 0
 fi
 if [ -n "$FICHIER_DEMANDE" ] && [ -f "$FICHIER_DEMANDE" ]; then echo "  1. Envoyez à l'admin le fichier $FICHIER_DEMANDE : c'est votre demande."
