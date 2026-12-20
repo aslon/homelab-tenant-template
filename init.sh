@@ -15,7 +15,7 @@
 #     jeton par défaut en lecture), ouvre la première PR après confirmation. Rien n'est fusionné. Relancé, il n'écrit
 #     rien de plus : à relancer avec --cles à la réception du message de l'admin.
 #   ./init.sh <projet> [app] --gh --demande      (ADR-066 § 4, à la place de --cles : une fois votre compte admis
-#     par l'admin ; README, « Le guichet »)
+#     par l'admin ; guide du kit, « Démarrer en détail »)
 #     Crée lui-même les deux clés de déploiement (dev, prod), pose les clés publiques sur le dépôt en lecture seule,
 #     scelle chaque clé privée pour son cluster (kubeseal, .github/homelab/sealing-<env>.pem) et dépose la demande de
 #     projet sur le guichet (issue publique : projet, app, deux valeurs scellées). Aucune clé privée ne quitte ce
@@ -63,7 +63,7 @@ LOGIN_RE='^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'
 minuscules() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 if [ "$SANS_ARG" = 1 ]; then
   command -v "$GH" >/dev/null ||
-    { echo "gh introuvable : ./demarrer.sh --prerequis l'installe et le connecte (ou https://cli.github.com, puis gh auth login). Sans gh : ./init.sh <projet> (README, étapes à la main)" >&2; exit 1; }
+    { echo "gh introuvable : ./demarrer.sh --prerequis l'installe et le connecte (ou https://cli.github.com, puis gh auth login). Sans gh : ./init.sh <projet> (guide du kit, « Les mêmes gestes à la main »)" >&2; exit 1; }
   "$GH" auth status >/dev/null 2>&1 || { echo "gh n'est pas connecté : gh auth login" >&2; exit 1; }
   moi="$("$GH" api user --jq .login 2>/dev/null || true)"
   [[ "$moi" =~ $LOGIN_RE ]] || { echo "compte connecté à gh illisible (gh auth status)" >&2; exit 1; }
@@ -230,7 +230,7 @@ if [ "$deja" = 0 ]; then
 fi
 if [ "$AVEC_GH" = 0 ]; then
   etape "Résultat"
-  echo "Ensuite : git diff, puis une branche et une PR (README, étape 3)."
+  echo "Ensuite : git diff, puis une branche et une PR (guide du kit, « Les mêmes gestes à la main »)."
   exit 0
 fi
 
@@ -274,8 +274,8 @@ if [ "$DEMANDE" = 1 ]; then
         echo "demande n° $NUMERO fermée."; ETAT=servie
       fi
     else
-      echo "elle attend l'admin (https://$APP.alson-dev.fr ne répond pas encore). Ne la modifiez pas et ne la"
-      echo "commentez pas : elle serait refusée."
+      echo "elle est au guichet (https://$APP.alson-dev.fr ne répond pas encore) : réponse sur la demande en quelques"
+      echo "minutes. Ne la modifiez pas et ne la commentez pas : elle serait refusée."
     fi
   elif [ -n "$derniere" ] && [ "$nb_cles" = 2 ]; then
     NUMERO="${derniere%% *}"
@@ -424,7 +424,7 @@ fi
 etape "Reste à faire"
 if [ "$DEMANDE" = 1 ]; then
   case "$ETAT" in
-    ouverte) echo "  1. La demande n° $NUMERO attend l'admin : il lit la PR que le guichet prépare, puis la fusionne." ;;
+    ouverte) echo "  1. La demande n° $NUMERO est au guichet : il la contrôle et ouvre le projet en quelques minutes (réponse sur la demande)." ;;
     servie) echo "  1. La demande n° $NUMERO est servie et close : votre projet est ouvert." ;;
     servie-ouverte) echo "  1. Votre projet est ouvert ; la demande n° $NUMERO reste à fermer (relancez la même commande)." ;;
     close) echo "  1. La demande n° $NUMERO est close sans que le projet réponde : refusée (le motif est sur l'issue), ou pas encore déployée." ;;
@@ -438,11 +438,11 @@ if [ "$DEMANDE" = 1 ]; then
   if [ "$ETAT" != servie ]; then n=$((n + 1))
     echo "  $n. Relancer $([ "$SANS_ARG" = 1 ] && echo "./init.sh" || echo "la même commande") dit où en est la demande, et propose de la fermer quand le projet est ouvert."
   fi
-  echo "  $((n + 1)). Image privée : ./init.sh --registre <compte-machine> après le premier run livrer (README, étape 4)."
+  echo "  $((n + 1)). Image privée : ./init.sh --registre <compte-machine> après le premier run livrer (README, « Livrer votre code »)."
   exit 0
 fi
 if [ -n "$FICHIER_DEMANDE" ] && [ -f "$FICHIER_DEMANDE" ]; then echo "  1. Envoyez à l'admin le fichier $FICHIER_DEMANDE : c'est votre demande."
 else echo "  1. Si ce n'est pas fait : la demande d'arrivée à l'admin (README), avec le nom exact $DEPOT."; fi
 [ -n "$CLES" ] || echo "  2. À la réception du message de l'admin : ./init.sh $TEAM $([ "$APP" = "$TEAM" ] || echo "$APP ")--gh --cles <fichier cles-$TEAM.pub>"
 echo "  3. Fusionner la PR quand homelab / verifier dit OK, puis attendre le message « c'est ouvert » de l'admin."
-echo "  4. Image privée : ./init.sh --registre <compte-machine> après le premier run livrer (README, étape 4)."
+echo "  4. Image privée : ./init.sh --registre <compte-machine> après le premier run livrer (README, « Livrer votre code »)."

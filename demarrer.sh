@@ -13,7 +13,7 @@
 # Jamais « curl … | bash » : le script lit vos réponses au clavier. Pour le relire d'abord :
 #   curl -fsSLo demarrer.sh https://raw.githubusercontent.com/aslon/homelab-tenant-template/main/demarrer.sh
 #   less demarrer.sh && bash demarrer.sh
-# Sans téléchargement : README du modèle, « En deux lignes ».
+# Sans téléchargement : guide du kit, « Démarrer en détail », en deux lignes.
 # DEMARRER_GH, DEMARRER_MODELE : commande à la place de gh, modèle à la place d'aslon/homelab-tenant-template ;
 # DEMARRER_SANS_TERMINAL=1 : réponses lues sur l'entrée standard (tests hors ligne).
 set -euo pipefail
