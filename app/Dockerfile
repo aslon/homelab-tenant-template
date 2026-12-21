@@ -1,7 +1,7 @@
 # Image de l'app d'exemple, construite par .github/workflows/livrer.yml pour linux/amd64.
 # Image de base épinglée par digest (mise à jour par Dependabot) ; utilisateur non root à UID numérique : runAsNonRoot
 # refuse un nom d'utilisateur.
-FROM docker.io/library/python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+FROM docker.io/library/python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 ARG APP_VERSION=inconnue
 ENV APP_VERSION=$APP_VERSION \
     PYTHONDONTWRITEBYTECODE=1 \
